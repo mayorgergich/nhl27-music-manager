@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NHL 27 Music Manager
+Comment=Your own music in NHL 27
+Exec=AppRun
+Icon=nhl27-music-manager
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=nhl27-music-manager

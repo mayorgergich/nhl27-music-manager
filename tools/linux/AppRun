@@ -1,0 +1,4 @@
+#!/bin/sh
+# Starts the app with the copy of Python inside this file.
+here="$(dirname "$(readlink -f "$0")")"
+exec "$here/python/bin/python3" -I "$here/manager/music_manager.py" "$@"

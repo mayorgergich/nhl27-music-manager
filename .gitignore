@@ -1,0 +1,10 @@
+work/
+*.sps
+*.wav
+*.at9
+*.opus
+__pycache__/
+
+# game-derived listing, rebuild it with proofs/music_catalogue.py
+notes/music-catalogue.json
+dist/

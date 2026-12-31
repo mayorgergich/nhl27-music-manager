@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""The window together with the manager and real song blocks, drawn invisibly: changes in the window must reach a running game.
+usage: python3 window_test.py --program music_swap_tests --songs songs.json --menu MENU.blk --goal GOAL.blk --work EMPTY_FOLDER [--picture-only]"""
+import argparse, json, os, shutil, subprocess, sys, threading, time
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "manager"))
+p = argparse.ArgumentParser()
+for n in ("program", "songs", "menu", "goal", "work"):
+    p.add_argument("--" + n, required=True)
+p.add_argument("--picture-only", action="store_true")
+a = p.parse_args()
+for n in ("program", "songs", "menu", "goal", "work"):
+    setattr(a, n, os.path.abspath(getattr(a, n)))
+os.makedirs(a.work, exist_ok=True); os.chdir(a.work)
+shutil.copy(a.songs, "songs.json"); shutil.copy(a.menu, "menu.blk"); shutil.copy(a.goal, "goal.blk"); os.makedirs("arena", exist_ok=True)
+for name, f in (("horn.mp3", 880), ("menu song.flac", 440), ("arena/one.ogg", 660), ("arena/two.ogg", 1100)):
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={f}:sample_rate=48000:duration=20", "-ac", "2", name], check=True)
+import browser, music_manager, player, window
+from events import ARENA
+
+shown = [dict(id="cider", name="Cider", title="Some Artist - Some Song", status="Playing"), dict(id="spotify", name="Spotify", title="", status="Paused")]
+events = {} if not a.picture_only else {"menu": {"source": "player"}, "menu-theme": {"source": "player"}, "stoppage": {"source": "list", "path": f"{a.work}/arena", "shuffle": True, "share": 0.5},
+    "goal-home": {"source": "song", "path": f"{a.work}/horn.mp3", "start": 12.5, "volume": 1.4}, "goal-home:vancouver": {"source": "song", "path": f"{a.work}/a very long file name that does not fit into the button at all.mp3"}, "organ": {"source": "silent"}, "goal-horn:vancouver": {"source": "song", "path": f"{a.work}/horn.mp3"}, "win:vancouver": {"source": "game"}, "stoppage:boston": {"source": "player"}}
+json.dump(dict(port=27162, songs="songs.json", events=events, volumes=2), open("config.json", "w"))
+player.backend().players = lambda: shown            # never look at the real players
+player.backend().find = lambda choice: None
+app = window.make_app(); m = music_manager.Manager("config.json"); w = window.Window(m); w.show()
+
+
+def spin(sec):
+    end = time.time() + sec
+    while time.time() < end:
+        app.processEvents(); time.sleep(.01)
+
+
+def until(there, sec=4):
+    end = time.time() + sec                 # on a busy computer the game's songs begin later
+    while not there() and time.time() < end:
+        spin(.1)
+
+
+failed = 0
+def ok(good, text):
+    global failed
+    failed += not good; print("ok    " if good else "FAILED", text)
+
+
+if a.picture_only:
+    m.scan(); m.build(); m.playing = ("menu", "Some Artist - Some Song", True); m.conn = None
+    spin(1.2); w.grab().save("window.png"); w.resize(1150, 1230); spin(.3); w.grab().save("window-all.png")
+    m.home = "tampabay"; w.show_team("vancouver"); spin(.8); w.resize(1150, 760); spin(.3); w.grab().save("window-team.png")
+    w.show_team(""); spin(.3); names = [s["places"][0] for s in m.in_game("stoppage")]; w.off |= {names[2], names[5], names[6]}; w.browse(w.rows["menu"]); spin(.3); w.browser.grab().save("songs-menu.png")
+    w.rows["stoppage"].source.setCurrentIndex(0); w.browse(w.rows["stoppage"]); spin(.3); w.browser.mark(w.browser.items()[3]); w.browser.grab().save("songs-stoppage.png"); w.resize(1150, 820); spin(.2); w.grab().save("window-off.png"); os._exit(0)
+import numpy as np
+threading.Thread(target=m.serve, daemon=True).start(); spin(1)
+game = subprocess.Popen([a.program, "replay", "menu.blk@900,menu.blk@900,goal.blk@900,menu.blk@600", "pcm", "27162", "1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+spin(3); ok(m.playing == ("menu", m.names[789], False) and w.now.text() == "Game music", f"first song is the game's: {w.now.text()} / {w.what.text()}")
+w.rows["menu"].drop(f"{a.work}/menu song.flac"); ok("goal-home:vancouver" not in w.rows and w.pick.count() == 33, f"{w.pick.count() - 1} teams to choose from"); w.show_team("vancouver"); spin(1.2)
+ok(set(w.rows) == {f"{e}:vancouver" for e in ARENA}, f"one team: {len(w.rows)} events"); r = w.rows["goal-home:vancouver"]; hidden = r.volume.isHidden(); r.drop(f"{a.work}/arena"); ok(hidden and not r.volume.isHidden(), "a volume only where something of your own plays"); r.volume.slider.setValue(10); w.grab().save("team.png")
+w.show_team(""); spin(.1); ok(w.rows["goal-home"].more.text() == "1 team" and w.pick.itemText(w.pick.findData("vancouver")).endswith("•"), "all teams: shows which one has its own"); w.rows["menu"].start.setText("0:05"); w.rows["menu"].changed(); spin(3.5); until(lambda: w.now.text() == "menu song")
+ok(w.now.text() == "menu song" and w.what.text() == "Menu songs", f"after a change in the window: {w.now.text()} / {w.what.text()}"); w.grab().save("running.png")
+spin(4); until(lambda: w.what.text() == "Home goal"); ok(w.what.text() == "Home goal" and w.arena.text() == "Arena: Vancouver" and w.now.text() in ("one", "two"), f"{w.now.text()} / {w.what.text()}")
+w.rows["menu"].source.setCurrentIndex(0)
+while game.poll() is None:
+    spin(.1)
+spin(.5)
+load = lambda s: np.fromfile(f"pcm.{s}.0.f32", "<f4").reshape(-1, 2)[512:]
+f = [round(np.argmax(np.abs(np.fft.rfft(load(s)[:, 0]))) * 48000 / len(load(s))) for s in (1, 2)]
+ok(f == [440, 660], f"heard in the game: {f} Hz"); v = [20 * np.log10(np.sqrt(np.mean(load(s)[24000:96000] ** 2))) for s in (1, 2)]; ok(abs(v[0] - v[1] - 1.7) < .7, f"the goal song at 50 % of the arena's loudness, against a menu song: {v[1] - v[0]:.1f} dB"); ok(np.array_equal(load(3), load(0)[:len(load(3))]), "set back to game music: the game's song again")
+c = json.load(open("config.json"))["events"]; ok(set(c) == {"goal-home:vancouver"} and c["goal-home:vancouver"]["source"] == "list" and c["goal-home:vancouver"]["volume"] == .5, f"saved {c}")
+old = dict(songs="songs.json", events={"stoppage": {"source": "player", "volume": 1.65}, "hype": {"source": "player", "volume": 1.8}, "menu": {"source": "player", "volume": .5}, "intermission": {"source": "player"}, "goal-horn": {"source": "player"}, "goal-home:boston": {"source": "player"}, "penalty-home:boston": {"source": "player"}, "win": {"source": "player"}})
+json.dump(old, open("old.json", "w")); m = music_manager.Manager("old.json"); new = {k: c.get("volume", 1) for k, c in m.conf["events"].items()}; m.save(); again = music_manager.Manager("old.json").conf["events"]
+ok(new == {"stoppage": 1, "hype": 1.1, "menu": .5, "intermission": 1, "penalty-home:boston": 1, "win": 1} and again == m.conf["events"], f"volumes from before the arena's 100 % became louder: {new}, only once; the player is for music, not for a goal or a horn")
+r = window.Row(w, "goal-horn"); kinds = [r.source.itemData(i) for i in range(r.source.count())]; ok("player" not in kinds and "song" in kinds and "player" in [w.rows["stoppage"].source.itemData(i) for i in range(5)], f"a goal horn can be {kinds}")
+music = [k for k, r in w.rows.items() if r.source.findData("player") >= 0]; ok({"penalty-home", "penalty-away", "win", "loss"} <= set(music) and not {"goal-home", "goal-away", "goal-horn", "organ", "cup-win", "anthem", "x-factor", "hut"} & set(music), f"music player offered on {len(music)} lines, penalties, win and loss among them")
+
+# the songs of a line
+m = w.manager
+class Speakers:                                 # nothing can be heard in the test
+    heard = 0
+    def start(self): return self
+    def write(self, data): Speakers.heard += len(data)
+    def bytesFree(self): return 96000
+    def bufferSize(self): return 96000
+    def stop(self): pass
+
+
+w.rows["menu"].source.setCurrentIndex(0); w.browse(w.rows["menu"]); b = w.browser; b.listen.device = Speakers; n = len(b.items()); ok(n == m.count("menu") and b.count.text() == f"{n} of {n} on" and w.rows["menu"].songs.text() == f"{n} songs", f"menu songs: {b.count.text()}")
+b.items()[1].setCheckState(1, window.Qt.Unchecked); spin(1); first = b.items()[1].data(0, browser.PLACE)
+ok(json.load(open("config.json"))["off"] == [first] and w.rows["menu"].songs.text() == f"{n - 1} of {n} songs" and "menu!" in m.events, f"one switched off: {w.rows['menu'].songs.text()}, saved and at work")
+word = b.items()[1].text(1).split()[0]; b.search.setText(word.upper()); seen = [i for i in b.items() if not i.isHidden()]; b.switch(True); b.search.setText(""); spin(1)
+ok(0 < len(seen) < n and b.count.text() == f"{n} of {n} on" and json.load(open("config.json"))["off"] == [], f"search for {word}: {len(seen)} shown, switched on again")
+if m.root:
+    b.hear(b.items()[1]); spin(1); playing = b.items()[1].text(0); b.hear(b.items()[1]); ok(Speakers.heard > 96000 and playing == "■" and b.items()[1].text(0) == "▶" and b.listen.process is None, "listen to a song of the game, and stop")
+r = w.rows["stoppage"]; r.drop(f"{a.work}/arena"); spin(1.5); w.browse(r); b = w.browser; b.listen.device = Speakers; files = [(i.text(1), i.text(3)) for i in b.items()]; ok(files == [("one", "0:20"), ("two", "0:20")] and r.songs.text() == "2 songs", f"a folder: its own tracks {files}")
+Speakers.heard = 0; b.hear(b.items()[0]); spin(.7); ok(Speakers.heard > 96000, "listen to a track of the folder"); b.items()[0].setCheckState(1, window.Qt.Unchecked); spin(1); ok(m.events["stoppage"].source.tracks == [f"{a.work}/arena/two.ogg"] and r.songs.text() == "1 of 2 songs", f"a track switched off: {r.songs.text()}")
+b.game.click(); ok(len(b.items()) == m.count("stoppage"), f"the game's own songs of the same line: {b.count.text()}"); b.close(); ok(b.listen.process is None, "closed: silent")
+print(failed, "failed"); sys.stdout.flush(); os._exit(failed > 0)
