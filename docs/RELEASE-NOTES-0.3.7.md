@@ -4,7 +4,7 @@
 
 - The game plays a TV tune before a team's intro, when the teams are first shown. Your song used to wait for the intro, often about 13 seconds. Now it starts with the tune and goes on in the intro, also from an audio file and for a single team.
 - If you set **Broadcast**, that still counts for the opening tune. For one song all the way through, set Broadcast back to the game's own.
-- Tested with the order and timing of real matches, not yet heard in a running game.
+- Heard in a real match on Linux, with an audio file as the intro. Not yet tried in the game: a song for a single team, and Windows.
 
 **Since 0.3.6: every NHL team is always in the list**
 
