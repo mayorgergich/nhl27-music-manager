@@ -18,11 +18,11 @@ The game gets the music through a patch file (faceoff.py, game_patch.py), or thr
 The messages are described in docs/music-swap.md."""
 import argparse, array, json, math, operator, os, re, shlex, socket, struct, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import faceoff, game_folder, game_songs, player
+import faceoff, ffmpeg, game_folder, game_songs, player
 
-VERSION = "0.3.4"
+VERSION = "0.3.5"
 from events import ALONE, ARENA, GO_ON, LABELS, MENUS, NAMES, TRIGGERS, keys_of, label, team_name
-from sources import GameDeck, Deck, FRAME, Library, RATE, find_tracks, has_ffmpeg
+from sources import GameDeck, Deck, FRAME, Library, RATE, find_tracks
 
 MAGIC, PROTOCOL = b"NHLMUSIC", 1
 START, NEED, END, FACTS = 1, 2, 3, 4
@@ -326,7 +326,7 @@ class Manager:
         lost = player.backend().missing() if player.backend() and any(c.get("source") == "player" for c in list(self.conf["events"].values())) else []
         with self.lock:
             old, self.events, self.problems = self.events, {}, {}
-            ffmpeg, need = has_ffmpeg(), set()
+            ready, need = ffmpeg.there(), set()
             wanted = {k: c for k, c in self.conf["events"].items() if c.get("source", "game") != "game"}
             off = set(self.conf.get("off", []))         # songs that are switched off: places of the game's, paths of the player's own
             uses_player = any(c["source"] == "player" for c in wanted.values()) and self.conn is not None
@@ -340,7 +340,7 @@ class Manager:
             for key, c in wanted.items():
                 before, tracks = old.get(key), []
                 if c["source"] in ("song", "list"):
-                    if not ffmpeg:
+                    if not ready:
                         need.add("FFmpeg"); self.problems[key] = "FFmpeg is missing"
                         continue
                     found = [t for t in self.found.get(c.get("path"), []) if self.library.info(t)]
@@ -365,7 +365,7 @@ class Manager:
                     source = Deck(self.library, tracks, bool(c.get("shuffle", False)), c.get("seed"), float(c.get("start", 0)) if c["source"] == "song" else 0, key.partition(":")[0] in TRIGGERS)
                     source.cues, source.cue_data, source.voice, source.flow = {}, b"", None, 0
                 self.events[key] = Event(key, dict(c), source)
-            if self.build_swaps(old, off, ffmpeg):
+            if self.build_swaps(old, off, ready):
                 need.add("FFmpeg")
             self.missing = sorted(need)
             for e in old.values():
@@ -373,7 +373,7 @@ class Manager:
                     e.source.close()
             self.link()
 
-    def build_swaps(self, old, off, ffmpeg):
+    def build_swaps(self, old, off, ready):
         """The game picks its songs itself. One that is switched off gets the sound of another song of the same line, or silence.
         True: FFmpeg would be needed for that."""
         lost = False
@@ -383,7 +383,7 @@ class Manager:
             if songs and not os.path.isdir(self.root):
                 self.problems.setdefault(line, "game folder not found: songs that are off are silent")
                 songs = {}
-            if songs and not ffmpeg:
+            if songs and not ready:
                 self.problems.setdefault(line, "FFmpeg is missing: songs that are off are silent")
                 songs, lost = {}, True
             key, before = line + "!", old.get(line + "!")

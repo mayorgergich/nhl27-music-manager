@@ -44,6 +44,7 @@ The same code first ran as an addition to Faceoff itself, switched on with `KYTY
 | `manager/music_manager.py` | Start this one. Settings, rules, everything that is said to and heard from the game |
 | `manager/events.py` | The lines (events), their groups, which game songs belong to them, team names |
 | `manager/sources.py` | Audio files, folders, playlist files; loudness; the decks that hand out sound through FFmpeg |
+| `manager/ffmpeg.py` | Is FFmpeg there? The button that installs it with winget, or copies the command on Linux |
 | `manager/player.py` | The music player as a source: stock, pause and start, seam between two songs, loudness |
 | `manager/faceoff.py` | Brings the patch file into Faceoff, and starts the game or Faceoff |
 | `manager/game_patch.py` | Makes the patch file from the player's own game |
@@ -149,6 +150,7 @@ None of them needs the running game, and nothing can be heard. They need numpy a
 | `songs_off_test.py` | Songs that are switched off | 17 | the game folder named in the list |
 | `facts_test.py` | The facts of the match from the compiled hook, with made-up tables | 10 | clang, `--work` |
 | `my_goal_test.py` | The goal song of the player's own man | 21 | |
+| `ffmpeg_test.py` | The button beside "FFmpeg is missing", with a stand-in for winget. Also runs under Wine, **but says nothing about the real winget** | 19 | |
 | `updates_test.py` | The button "Check for updates", with made-up answers (`--real`: GitHub too) | 12 | |
 | `players_test.py` | Goal songs for single players: the list, who scored, the page in the window | 26 | |
 | `teams_test.py` | The teams from the game's folder, and the settings of the home team | 23 | `--game GAME_FOLDER` |

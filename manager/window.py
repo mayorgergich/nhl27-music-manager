@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPalette, QPixmap, QRegularExpressionValidator, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (QApplication, QComboBox, QCompleter, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSizePolicy, QSlider,
                                QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
-import browser, faceoff, player, updates
+import browser, faceoff, ffmpeg, player, updates
 from game_songs import UPDATED, plain
 from events import ARENA, GO_ON, GROUPS, HINTS, LABELS, TRIGGERS, label, team_name
 from sources import AUDIO, Deck, find_tracks
@@ -346,6 +346,7 @@ class Window(QWidget):
         self.alert = QFrame(); self.alert.setObjectName("bar"); self.wrong = QLabel(); self.wrong.setObjectName("warn"); self.wrong.setWordWrap(True)
         self.choose_game = QPushButton("Choose the game folder"); self.choose_game.setToolTip("The folder of NHL 27, with Data and Patch in it. It is only read."); self.choose_game.clicked.connect(self.ask_game)
         line = QHBoxLayout(self.alert); line.setContentsMargins(16, 8, 16, 8); line.addWidget(self.wrong, 1); line.addWidget(self.choose_game)
+        self.installer, self.copied = ffmpeg.Installer(), False; self.get = QPushButton(); self.get.clicked.connect(self.get_ffmpeg); line.addWidget(self.get)
 
         head = QHBoxLayout(); head.setSpacing(8); self.head = QLabel(); self.head.setObjectName("team"); self.place = QLabel("In the home arena"); self.place.setObjectName("dim")
         self.arena = QToolButton(); self.arena.setToolTip("The arena you play in"); self.arena.clicked.connect(lambda: self.show_team(self.manager.home or "")); self.arena.hide()
@@ -584,6 +585,8 @@ class Window(QWidget):
         link = self.manager.faceoff; link.ended(); self.busy = link.busy(); self.beat += 1
         if self.beat % 20 == 1:                 # at the start and every ten seconds: Faceoff and the game get updates
             link.check()
+        if "FFmpeg" in self.manager.missing and not self.manager.error and self.installer.state != "running" and ffmpeg.there():
+            self.manager.apply()                # it is there now: the player's own files play
         self.looking = False
 
     def ask_news(self):
@@ -600,12 +603,32 @@ class Window(QWidget):
         self.newer.setText({"asking": "Checking…", "current": "Up to date", "newer": f"Get {new}", "failed": "Try again"}.get(state, "Check for updates"))
         self.newer.setToolTip({"newer": "Opens the download page. Your settings stay", "failed": "GitHub could not be reached", "current": "Click to check again"}.get(state, "Asks GitHub for the newest version"))
 
+    def get_ffmpeg(self):
+        way = self.installer.way
+        if way == "winget":
+            self.installer.start()
+        elif way == "copy":
+            QApplication.clipboard().setText(ffmpeg.command()); self.copied = True
+        else:
+            QDesktopServices.openUrl(QUrl(ffmpeg.PAGE))
+        self.refresh()
+
+    def show_ffmpeg(self):
+        """The button beside "FFmpeg is missing". Returns what the line says about it."""
+        i, lost = self.installer, "FFmpeg" in self.manager.missing
+        self.get.setVisible(lost); self.get.setEnabled(i.state != "running")
+        self.get.setText("Installing…" if i.state == "running" else {"winget": "Install FFmpeg" if not i.text else "Try again", "copy": "Copied" if self.copied else "Copy the install command"}.get(i.way, "Open the FFmpeg page"))
+        self.get.setToolTip({"winget": "Windows' own installer (winget) downloads FFmpeg, free software by other people.\nA click accepts its licence (GPL 3) and the terms of winget.", "copy": "Paste it in a terminal: " + ffmpeg.command() if i.way == "copy" else ""}
+                            .get(i.way, "Put ffmpeg.exe next to NHL 27 Music Manager.exe" if faceoff.WINDOWS else "Install the package ffmpeg of your system"))
+        return "Installing FFmpeg" if i.state == "running" else i.text or (f"Paste in a terminal: {ffmpeg.command()}" if self.copied else "FFmpeg is missing")
+
     def refresh(self):
         self.show_news()
         m, playing, p = self.manager, self.manager.playing, self.manager.player
         if m.songs is not self.songs:
             self.load()
-        lost, link = [x + " is missing" for x in m.missing] + [x for x in [m.faceoff.problem] if x], m.faceoff
+        about = self.show_ffmpeg()
+        lost, link = [about if x == "FFmpeg" else x + " is missing" for x in m.missing] + [x for x in [m.faceoff.problem] if x], m.faceoff
         if link.on and "not supported yet" in m.faceoff.problem:
             lost.append("without Own music it starts")
         self.play.setText("Open Faceoff" if faceoff.WINDOWS else "Start NHL 27"); self.play.setEnabled(not self.busy); self.own.setChecked(link.on); self.own.setText("Own music: " + ("On" if link.on else "Off"))

@@ -9,7 +9,7 @@ The game still decides when music starts and stops. The Music Manager only chang
 
 **New here?** The [quick start](https://github.com/mayorgergich/nhl27-franchise-manager/blob/main/docs/QUICK-START.md) shows the first steps, also together with the NHL 27 Manager.
 
-**Version 0.3.4 is a test version.**
+**Version 0.3.5 is a test version.**
 
 | | Linux | Windows |
 |---|---|---|
@@ -30,8 +30,8 @@ If you try something that is not confirmed here, please [tell us how it went](#t
 - **NHL 27, version 01.003.001.** Other versions have not been tried. A packed copy (with `ampr_zstd` files) works too, you do not have to unpack it. That was tried on Linux with one packed copy, not yet on a real Windows PC.
 - **Faceoff**, set up so that NHL 27 already runs with it. Tried with version 0.72.1.
 - **FFmpeg**, for your own files and horns, for listening in the window, and for switching single songs off:
-  - Windows: open PowerShell, type `winget install Gyan.FFmpeg` and press Enter. Then open the Music Manager again.
-  - Linux: install the package `ffmpeg` of your system.
+  - Windows: when it is missing, the window has a button **Install FFmpeg**. Windows' own installer (winget) then downloads it; a click accepts the licence of FFmpeg (GPL 3) and the terms of winget. You can also type `winget install Gyan.FFmpeg` in PowerShell. The button passed its tests with a stand-in for winget, not yet on a real Windows PC.
+  - Linux: install the package `ffmpeg` of your system. When it is missing, a button copies the command for most systems.
 - **On Linux, for music from a player:** PipeWire and the programs `pw-record`, `pactl` and `busctl`. Many desktops have them already.
 
 If a program is missing, the window names it.
@@ -40,10 +40,10 @@ If a program is missing, the window names it.
 
 Get it from the [releases page](https://github.com/mayorgergich/nhl27-music-manager/releases). You do not need Python.
 
-**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.3.4-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
+**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.3.5-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
 The program is not signed, so Windows may ask before it starts: **More info**, then **Run anyway**.
 
-**Linux (64-bit):** download `NHL27-Music-Manager-0.3.4-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
+**Linux (64-bit):** download `NHL27-Music-Manager-0.3.5-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
 
 You can also [start it from the source](docs/DEVELOPING.md#starting-it).
 
@@ -100,7 +100,8 @@ The [guide](docs/GUIDE.md) explains every line and button, and has a few recipes
 | "Faceoff has no build yet" | Open Faceoff once by itself and let it download its emulator |
 | "Faceoff loads another patch file" | You have another `--game-patch` in Faceoff's settings. Only one can be used at a time |
 | "This version of NHL 27 is not supported yet" | Turn **Own music** off, then the game starts with its own music. Look for a newer Music Manager |
-| "FFmpeg is missing", or another program | Install it and open the Music Manager again. On Windows, sign out and in again if it is still missing |
+| "FFmpeg is missing" | Click the button beside it. As soon as FFmpeg is there, the line goes away by itself. Windows, if the button does not help: put `ffmpeg.exe` next to `NHL 27 Music Manager.exe` |
+| Another program is missing | Install it and open the Music Manager again |
 | "Waiting for the game", but the game runs | Close the game. Check that **Own music** has its tick, and start the game as in step 4, with the Music Manager open |
 | "The game stopped with code ..." (Linux) | Look at the end of `play_log.txt` in the Faceoff folder |
 | "The manager is already open" | Use the other window. If there is none, another program uses port 27127 |
@@ -112,7 +113,7 @@ Wrong music, or none? See [the guide](docs/GUIDE.md#if-the-music-is-not-right).
 - It brings **no music and no game files**. You use your own songs and your own copy of the game.
 - It **changes no file of the game**. From your copy it makes a small patch file, and Faceoff loads that when the game starts. The patch file stays on your PC.
 - On Windows it adds one option to Faceoff's settings for this game, only while it is open. When you close it, the option is gone.
-- It **records nothing**. It goes online only when you click **Check for updates**: then it asks GitHub for the newest version, and sends nothing about you. The sound of your player is passed on and not kept.
+- It **records nothing**. It goes online only when you click **Check for updates** (then it asks GitHub for the newest version, and sends nothing about you) or **Install FFmpeg** (then winget downloads FFmpeg). The sound of your player is passed on and not kept.
 - It **breaks no copy protection**. It takes the sound that your player sends to the speakers. If you use a streaming service, its terms still apply to you.
 
 **Updating:** click **Check for updates** at the bottom left. If there is a newer version, **Get** opens its download page. Close the old one and open the new one; your settings stay.

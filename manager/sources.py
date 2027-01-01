@@ -1,17 +1,11 @@
 """Music sources: audio files, folders and playlist files (m3u, m3u8, pls). FFmpeg reads the sound, so every format it knows works."""
-import json, os, random, re, shutil, subprocess, sys, threading
-import game_files
+import json, os, random, re, subprocess, sys, threading
+import ffmpeg, game_files
 
 RATE, FRAME = 48000, 4          # stereo, 16 bit
 TARGET, PEAK = -9.5, 0.89       # the game's own songs are at about -9 LUFS
 AUDIO = {".mp3", ".flac", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".wav", ".wma", ".aiff", ".aif", ".alac", ".mka"}
 QUIET = {"creationflags": 0x08000000} if sys.platform == "win32" else {}    # no console window
-if sys.platform == "win32":     # FFmpeg beside the program, or installed a moment ago: Windows tells running programs nothing about that
-    os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", ""), os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Links")])
-
-
-def has_ffmpeg():
-    return shutil.which("ffmpeg") is not None
 
 
 def find_tracks(source, lost=None):
@@ -77,7 +71,7 @@ class Library:
     def measure(self, paths):
         with self.lock:
             self.queue = [p for p in dict.fromkeys(paths) if (k := self._key(p)) and (k not in self.known or self.known[k] and "seconds" not in self.known[k])]
-            if self.queue and self.busy is None and has_ffmpeg():
+            if self.queue and self.busy is None and ffmpeg.there():
                 self.busy = ""
                 threading.Thread(target=self._work, daemon=True).start()
 
@@ -105,7 +99,10 @@ class Library:
                 return
             key = self._key(path)
             if key:
-                self.known[key] = self._look(path)
+                try:
+                    self.known[key] = self._look(path)
+                except OSError:                 # FFmpeg does not start, for example while it is being installed: not the file's fault
+                    pass
             done += 1
 
     @staticmethod
