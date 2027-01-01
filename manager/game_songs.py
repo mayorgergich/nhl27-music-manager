@@ -4,7 +4,7 @@ usage: python3 game_songs.py GAME_FOLDER [--out songs.json]
 The window does the same with "Choose the game folder". Songs are told apart by their first compressed blocks (see docs/music-swap.md)."""
 import argparse, collections, csv, hashlib, json, os, re, struct, sys, unicodedata, zlib
 from xml.etree import ElementTree
-import game_folder
+import game_folder, packed
 from events import keys_of
 from game_archive import Game, GameError, blocks, rows, texts, unpack
 from game_files import BLOCK, config, place
@@ -172,8 +172,8 @@ def players(game, clubs):
 def game_version(root):
     """Number and version of the game in a folder, "" when it does not say."""
     try:
-        with open(os.path.join(root, "sce_sys", "param.json"), encoding="utf-8") as f:
-            d = json.load(f)
+        with packed.open_file(os.path.join(root, "sce_sys", "param.json")) as f:
+            d = json.loads(f.read())
         return f"{d['titleId']} {d['contentVersion']}"
     except (OSError, ValueError, KeyError):
         return ""
@@ -181,7 +181,7 @@ def game_version(root):
 
 def find_game(path):
     """The folder of the game: the one that was chosen, one in it, or one above it. None: there is none."""
-    is_game = lambda p: any(os.path.isfile(os.path.join(p, d, "layout.toc")) for d in ("Data", "Patch"))
+    is_game = lambda p: any(packed.is_file(os.path.join(p, d, "layout.toc")) for d in ("Data", "Patch"))
     return next((p for p in game_folder.around(path) if is_game(p)), None)
 
 

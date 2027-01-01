@@ -3,6 +3,7 @@ The folder has `Data` and, when the game was updated, `Patch`; each has a `layou
 Older data files (lists, texts) lie in archive chunks that one file list names: `Game.read(name)`."""
 import array, os, struct, sys, uuid, zlib
 from xml.etree import ElementTree
+import packed
 
 SIGNED, SIGNATURE = b"\x00\xd1\xce\x01", 0x22C          # a table can have a signature in front
 LAYERS = ("Data", "Patch")
@@ -86,7 +87,7 @@ def _entry(b, p):
 # --- tables
 
 def table(path):
-    with open(path, "rb") as f:
+    with packed.open_file(path) as f:
         b = f.read()
     return b[SIGNATURE:] if b[:4] == SIGNED else b
 
@@ -162,11 +163,11 @@ class Game:
         self.root, self.folders, self.tables, self.open, self.last = root, {}, [], {}, (None, b"")
         for layer, name in enumerate(LAYERS):
             path = os.path.join(root, name, "layout.toc")
-            if os.path.isfile(path):
+            if packed.is_file(path):
                 tree = _entry(table(path), 0)[1]
                 self.folders.update({c["persistentIndex"] & 0xFFFFFFFF: c["name"] for c in tree["installManifest"]["installChunks"]})
                 self.tables += [(layer, s["name"], os.path.join(root, name, *(s["name"] + ".toc").split("/"))) for s in tree["superBundles"]]
-        self.tables = [t for t in self.tables if os.path.isfile(t[2])]
+        self.tables = [t for t in self.tables if packed.is_file(t[2])]
         if not self.tables:
             raise GameError("This is not the folder of the game.")
         self.chunks, listed = {}, None          # id -> (layer, place)
@@ -202,7 +203,7 @@ class Game:
         """What lies there, still packed."""
         name = self.archive(place)
         if name not in self.open:
-            self.open[name] = open(os.path.join(self.root, *name.split("/")), "rb")
+            self.open[name] = packed.open_file(os.path.join(self.root, *name.split("/")))
         self.open[name].seek(place[3])
         return self.open[name].read(place[4])
 

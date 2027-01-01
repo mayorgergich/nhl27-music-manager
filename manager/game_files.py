@@ -1,6 +1,7 @@
 """Reads single songs from the player's own copy of the game (read-only), for the songs that stand in for one that is switched off.
 The song list knows where each song lies: [file, where its first block begins, what to leave out there, length]."""
 import os, struct
+import packed
 
 RATES = [11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 44100, 48000, 64000, 88200, 96000, 128000, 176400, 192000]
 FRAME_LOG2 = [6, 6, 7, 7, 7, 8, 8, 8, 6, 6, 7, 7, 7, 8, 8, 8]
@@ -17,7 +18,7 @@ def read(root, where):
     """The compressed sound of one song. ValueError: not the version of the game that the list was made from."""
     name, at, skip, size = where
     out = bytearray()
-    with open(os.path.join(root, *name.split("/")), "rb") as f:
+    with packed.open_file(os.path.join(root, *name.split("/"))) as f:
         f.seek(at)
         while len(out) < skip + size:
             head = f.read(8)

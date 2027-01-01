@@ -3,7 +3,7 @@ import os, re
 import faceoff
 
 NOTHING = "No NHL 27 in this folder. Choose the one with the folders Data and Patch in it."
-PACKED = "This game is packed (ampr_zstd files), which is not supported yet. Choose an unpacked copy."
+PACKED = "This packed game is incomplete: ampr_zstd files are missing or damaged. Copy it again."
 NO_TABLE = "This copy of the game is incomplete: no layout.toc in Data or Patch. Copy or unpack it again."
 INCOMPLETE = "This copy of the game is incomplete. Copy or unpack it again."
 FACEOFF = "This is the folder of Faceoff. Choose the folder of the game."
