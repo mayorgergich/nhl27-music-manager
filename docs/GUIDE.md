@@ -38,7 +38,9 @@ Download and first start are in the [README](../README.md).
 They take a **file**, a **folder** of files, silence, or the game's own sound. The music player is not offered here, because it cannot start at the
 exact moment of a goal. A file at an event is heard once.
 
-**A goal horn** sounds on top of the music that is running, your own horn as well as the game's. Your music gets quieter for as long as the horn sounds.
+**A goal horn** sounds on top of the music that is running, your own horn as well as the game's. Your music gets a little quieter for as long as the horn sounds.
+
+**Before a face-off** your song gets quieter for a second and a half, and it is silent when the puck is dropped. It does not play while the puck is in play.
 
 The usual file types work, for example mp3, flac, ogg, opus, m4a, wav and wma. You can also drag a file or a folder onto a line.
 

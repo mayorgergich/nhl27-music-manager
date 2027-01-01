@@ -9,7 +9,7 @@ The game still decides when music starts and stops. The Music Manager only chang
 
 **New here?** The [quick start](https://github.com/mayorgergich/nhl27-franchise-manager/blob/main/docs/QUICK-START.md) shows the first steps, also together with the NHL 27 Manager.
 
-**Version 0.3.6 is a test version.**
+**Version 0.3.9 is a test version.**
 
 | | Linux | Windows |
 |---|---|---|

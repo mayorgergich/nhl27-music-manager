@@ -148,6 +148,7 @@ None of them needs the running game, and nothing can be heard. They need numpy a
 | `overlap_test.py` | Stoppage, penalty and hype songs over each other | 8 | |
 | `highlights_test.py` | TV highlights, the beginning of a match until the puck is dropped, own horn over it, a match that was left | 33 | a computer that is not busy |
 | `opening_test.py` | The song of a team intro from the TV tune before it on: files, teams, the player, a match that was left, a game that freezes | 17 | a computer that is not busy |
+| `moments_test.py` | Fades before the puck is dropped, silence during play, the finer moments, the horn over the intro | 30 | a computer that is not busy |
 | `songs_off_test.py` | Songs that are switched off | 17 | the game folder named in the list |
 | `facts_test.py` | The facts of the match from the compiled hook, with made-up tables | 10 | clang, `--work` |
 | `my_goal_test.py` | The goal song of the player's own man | 21 | |
