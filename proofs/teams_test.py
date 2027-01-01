@@ -16,7 +16,7 @@ for k in (k for s in S["songs"] for k in keys_of(s["places"])[:-1]):
     own.setdefault(k.split(":")[1], set()).add(k.split(":")[0])
 own = {t for t, e in own.items() if len(e) > 1}
 with Files(a.game) as g:
-    T = game_songs.teams(g, own); db, meta = (g.read("gamemodes/database/t3db/nhl_game" + e) for e in (".db", "-meta.xml"))
+    T = game_songs.teams(g); db, meta = (g.read("gamemodes/database/t3db/nhl_game" + e) for e in (".db", "-meta.xml"))
     for what, args in (("no such table", (db, meta, "nothing", ("index",))), ("no such field", (db, meta, "stockleagues", ("nothing",))), ("no database", (b"XX" + db[2:60], meta, "stockleagues", ("name",)))):
         try:
             rows(*args); ok(False, what)

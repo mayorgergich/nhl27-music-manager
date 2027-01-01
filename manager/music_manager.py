@@ -20,7 +20,7 @@ import argparse, array, json, math, operator, os, re, shlex, socket, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import faceoff, ffmpeg, game_folder, game_songs, player
 
-VERSION = "0.3.5"
+VERSION = "0.3.6"
 from events import ALONE, ARENA, GO_ON, LABELS, MENUS, NAMES, TRIGGERS, keys_of, label, team_name
 from sources import GameDeck, Deck, FRAME, Library, RATE, find_tracks
 
@@ -249,7 +249,7 @@ class Manager:
             info = {}
         songs, self.root = info.get("songs", []), info.get("root", "")         # root: the player's copy of the game
         now = game_songs.game_version(self.root) if self.root else ""
-        self.list_problem = "Song list missing" if not songs else "Game folder not found" if not os.path.isdir(self.root) else game_songs.UPDATED if now and (now != info.get("game") or info.get("version", 0) < game_songs.VERSION) else ""
+        self.list_problem = "Song list missing" if not songs else "Game folder not found" if not os.path.isdir(self.root) else game_songs.UPDATED if info.get("version", 0) < game_songs.VERSION or now and now != info.get("game") else ""
         self.keys = {s["id"]: keys_of(s["places"]) for s in songs}
         # Goal songs that are menu songs too count as goals only right after a goal horn.
         self.also = {s["id"]: k for s in songs if self.keys[s["id"]][-1:] == ["goal-home"] and (k := keys_of([p for p in s["places"] if "music_fb/fe/" in p]))}
@@ -261,6 +261,7 @@ class Manager:
                 self.horns[self.places[int(k)]] = self.horns.pop(k)
         self.men = info.get("players", [])      # of the game's own rosters: [name, team]
         self.teams = info.get("teams", [])      # of all leagues: {id, key, name, league}
+        self.changed = info.get("changed", {})  # line -> how many of its sounds another mod changed: they are not known, so they play as they are
         self.team_keys = {t["id"]: t["key"] for t in self.teams}
         NAMES.clear(); NAMES.update({t["key"]: t["name"] for t in self.teams if t["key"].isdigit()})
         self.songs = songs                      # last: the window looks at any time, and takes all the rest when this is new

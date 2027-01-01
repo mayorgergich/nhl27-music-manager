@@ -10,7 +10,7 @@ from game_archive import Game, GameError, blocks, rows, texts, unpack
 from game_files import BLOCK, config, place
 
 UPDATED = "The game was updated"
-VERSION = 4                     # of the list. 3: with the teams, 4: with the players
+VERSION = 5                     # of the list. 3: with the teams, 4: with the players, 5: every NHL club, and what another mod changed
 HORNS = "sound/sfx_fb/arena/goalhorn/nhl_audio_goalhorn_wave"
 BUNDLES = [("levels/game/game", "levels/game/game"), ("contentsb", "sound/music_fb/")]      # everything that is heard in the game, and a few songs on their own
 PREFIX = 750
@@ -132,13 +132,35 @@ NO_CLUBS = (16, 17, 18, 19, 23, 35)         # leagues of the game that are none:
 CITIES = {"losangeles": "la", "vegas": "lasvegas"}      # where the name of a song and that of the club differ
 
 
+# The keys of the NHL clubs in the settings. Fixed: a club stays in the list when another mod has changed its songs.
+CLUBS = ("anaheim", "boston", "buffalo", "calgary", "carolina", "chicago", "colorado", "columbus", "dallas", "detroit", "edmonton", "florida", "la", "lasvegas", "minnesota", "montreal",
+         "nashville", "newjersey", "newyorkislanders", "newyorkrangers", "ottawa", "philadelphia", "pittsburgh", "sanjose", "seattle", "stlouis", "tampabay", "toronto", "utah", "vancouver",
+         "washington", "winnipeg")
+NO_MUSIC = ("sound/music_fb/fe/nhl_mus_bap_jingle/nhl_mus_bap_jingle_wave",)       # not in the format of the music in the untouched game either
+
+
+def changed(unknown, songs):
+    """{line: how many of its sounds cannot be read}: another mod put something else there. unknown: {asset: number}. The untouched game has none."""
+    out, known = collections.Counter(), set()
+    for name, n in unknown.items():
+        if name not in NO_MUSIC:
+            out.update({k: n for k in keys_of([name])})
+    for s in songs:
+        known.update(keys_of(s["places"]))
+    for club in CLUBS:                          # each has both in the untouched game
+        for event in ("goal-home", "team-intro"):
+            if f"{event}:{club}" not in known and f"{event}:{club}" not in out:
+                out.update((f"{event}:{club}", event))
+    return dict(out)
+
+
 def plain(text):
     return "".join(c for c in unicodedata.normalize("NFKD", text).casefold() if c.isalnum())
 
 
-def teams(game, own):
+def teams(game):
     """[{id, key, name, league}] of all teams, league by league as the game has them. id: the number the game has for a team. key: the one in the
-    settings; for the clubs with songs of their own (`own`) it is the name in those songs, else the number."""
+    settings; for the NHL clubs it is the name in their songs, else the number."""
     folder = "gamemodes/database/t3db/nhl_game"
     data, meta = game.read(folder + ".db"), game.read(folder + "-meta.xml")
     leagues = {r["leagueid"]: r for r in rows(data, meta, "stockleagues", ("leagueid", "orderid", "name"))}
@@ -151,7 +173,7 @@ def teams(game, own):
         name, where, order, key = r["teamname"].strip().replace("\u04e7", "\u00f6"), text.get(league["name"], league["name"]).replace("\u00ae", "").strip(), league["orderid"], str(r["index"])
         if r["league"] == 0:
             full = plain(name); full = next((v + full[len(k):] for k, v in CITIES.items() if full.startswith(k)), full)
-            key = max((o for o in own if full.startswith(o)), key=len, default=None)
+            key = max((o for o in CLUBS if full.startswith(o)), key=len, default=None)
             if key is None:                     # the all-star teams of the divisions
                 key, where, order = str(r["index"]), where + " All-Stars", 21.5
         out.append((order, where, plain(name), dict(id=r["index"], key=key, name=name.split(" - ")[0], league=where)))
@@ -243,19 +265,21 @@ def _make(root, progress):
                     i += 16 if known else 1
                 waves[name] = list(found.values())
         total, done = sum(c[4] for w in waves.values() for c in w) or 1, 0
-        entries, where, skipped = [], {}, 0
+        entries, where, unknown = [], {}, collections.Counter()
         for name, chunks in waves.items():
             index = 0
             for c in chunks:
                 raw = game.stored(c); parts = list(blocks(raw)); done += c[4]; progress(.95 * done / total)
                 if any(kind for kind, _ in parts) or any(len(p) != BLOCK for _, p in parts[:-1]):
-                    skipped += 1                # not stored as it is: no music
+                    unknown[name] += 1; index += 1                # not stored as it is: no music
                     continue
-                d = b"".join(p for _, p in parts)
-                for at, size in streams(d):
+                d = b"".join(p for _, p in parts); found = list(streams(d))
+                if not found and name == HORNS:
+                    unknown[name] += 1; index += 1
+                for at, size in found:
                     song = opening(d, at)
                     if song is None:
-                        skipped += 1
+                        unknown[name] += 1; index += 1                # it keeps its number, so that the ones after it have theirs
                         continue
                     layers, count, first = song
                     entries.append((name, index, [(f, count, hashlib.md5(b"".join(f)).hexdigest()) for f in first]))
@@ -273,12 +297,8 @@ def _make(root, progress):
             titles(songs, ids, {i: text[n] for i, n in rows.items() if n in text})
         except (GameError, KeyError, ValueError, struct.error):
             titles(songs, {}, {})               # the list works without titles too
-        by_team = collections.defaultdict(set)
-        for s in songs:
-            for event, _, team in (k.partition(":") for k in keys_of(s["places"])[:-1]):
-                by_team[team].add(event)
         try:
-            clubs = teams(game, {t for t, e in by_team.items() if len(e) > 1})                             # with a goal song and an intro
+            clubs = teams(game)
         except (GameError, KeyError, StopIteration, ValueError, struct.error, ElementTree.ParseError):
             clubs = []                          # and without the teams: the window then has those of the songs
         try:
@@ -286,7 +306,7 @@ def _make(root, progress):
         except (GameError, KeyError, StopIteration, ValueError, struct.error, ElementTree.ParseError):
             men = []                            # names can be typed
         progress(1)
-    return dict(version=VERSION, game=game_version(root), root=os.path.abspath(root), teams=clubs, players=men, songs=songs), dict(streams=len(entries), skipped=skipped, alike=open_)
+    return dict(version=VERSION, game=game_version(root), root=os.path.abspath(root), teams=clubs, players=men, changed=changed(unknown, songs), songs=songs), dict(streams=len(entries), skipped=sum(unknown.values()), alike=open_)
 
 
 def save(info, path):

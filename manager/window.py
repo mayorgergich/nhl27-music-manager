@@ -202,6 +202,8 @@ class Row(QFrame):
         what = self.count(songs, "song" if kind == "list" else "game horn" if self.moment == "goal-horn" else "game sound" if self.moment in ("organ", "x-factor", "hut") else "game song") if m.songs or kind == "list" else "–"
         self.songs.setText(what)
         plain_game, note = what, ["Shared by all teams"] if m.songs and m.shared(self.key) else []
+        if self.team and m.changed.get(self.key):       # not known, so it may be heard whatever is set here
+            plain_game, note = "Changed by another mod", []
         if self.moment == "goal-horn" and m.songs:      # every arena has one horn; which of them it is, the files do not say
             plain_game, note = ("The arena's own horn", []) if self.team else ("Each arena's own horn", [f"{what} in all"])
         file, often = os.path.basename(self.path.rstrip("/\\")), self.share.currentText().lower() + " time" if self.share.currentData() != 1.0 else ""
@@ -217,6 +219,8 @@ class Row(QFrame):
             text, info = "Your player", ["New song each time" if self.fresh.isChecked() else "Goes on where it was"]
         else:
             text, info = (plain_game, note) if kind == "game" else ("Nothing is heard", [])
+        if self.team and m.changed.get(self.key) and text != plain_game:
+            info = ["Game sound changed by another mod"] + info
         self.what.setText(text); self.info.setText(", ".join(x for x in info + [often if kind in OWN else ""] if x)); self.info.setVisible(bool(self.info.text()))
         self.open.setToolTip(self.path if kind in ("song", "list") else "Songs" if kind not in OWN else "More settings"); self.open.setAccessibleName(f"{LABELS[self.moment]}: {text}")
         self.volume.setVisible(kind in OWN); self.hear.setVisible(kind in ("song", "list"))
