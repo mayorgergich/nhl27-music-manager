@@ -2,12 +2,12 @@
 """The song of a team intro begins with the tune that the game plays before it, and goes on in the intro.
 usage: python3 opening_test.py --songs songs.json [--manager FOLDER]
 Plays the beginning of matches as the logs of 17 games showed them, with the stand-ins of standin.py: nothing can be heard.
-Five parts side by side, on five ports from --port on. Takes about 30 seconds. Needs FFmpeg."""
+Six parts side by side, on six ports from --port on. Takes about 30 seconds. Needs FFmpeg."""
 import argparse, json, os, subprocess, sys, tempfile, threading, time, wave
 here = os.path.dirname(os.path.abspath(__file__)); a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 a.add_argument("--songs", required=True); a.add_argument("--port", type=int, default=27185); a.add_argument("--manager", default=os.path.join(here, "..", "manager")); a.add_argument("--part", type=int, help=argparse.SUPPRESS); a = a.parse_args()
 if not a.part:
-    runs = [subprocess.Popen([sys.executable, __file__, "--songs", a.songs, "--manager", a.manager, "--port", str(a.port + n), "--part", str(n + 1)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for n in range(5)]
+    runs = [subprocess.Popen([sys.executable, __file__, "--songs", a.songs, "--manager", a.manager, "--port", str(a.port + n), "--part", str(n + 1)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for n in range(6)]
     lines = [x for r in runs for x in r.communicate()[0].splitlines() if x.startswith(("ok  ", "FAILED", "Traceback")) or "Error" in x]
     bad = sum(not x.startswith("ok  ") for x in lines) + sum(r.returncode != 0 for r in runs); print(*lines, f"{bad} failed", sep="\n"); sys.exit(bad > 0)
 sys.path.insert(0, a.manager)
@@ -31,7 +31,7 @@ def file(song):
 
 
 own = [{"team-intro": file(2)}, {"team-intro": file(2), "team-intro:tampabay": file(4), "team-intro:boston": {"source": "game"}}, {"team-intro": {"source": "player"}, "stoppage": {"source": "player"}, "menu": {"source": "player"}},
-       {"team-intro": file(2), "broadcast": file(4)}, {"team-intro": file(2), "team-intro:tampabay": file(4)}][a.part - 1]
+       {"team-intro": file(2), "broadcast": file(4)}, {"team-intro": file(2), "team-intro:tampabay": file(4)}, {"team-intro": file(2)}][a.part - 1]
 json.dump(dict(port=a.port, songs=os.path.abspath(a.songs), events=own, volumes=2), open(work + "/config.json", "w"))
 m = music_manager.Manager(work + "/config.json", open(work + "/log.jsonl", "a")); threading.Thread(target=m.serve, daemon=True).start()
 g = Game(a.port); wait(3)
@@ -86,7 +86,14 @@ elif a.part == 4:
     m.apply(events={"team-intro": file(3)}); wait(1); menu(); b, i = begin(TUNE, ALL); x, y = heard(b), heard(i); ok(x[0] == y[0] == [3] and abs(y[1] - 4) < .25, f"a new setting in the middle of it all {x} {y}")
     m.apply(events={"team-intro": {**file(3), "volume": .5}}); wait(1); menu(); b2, i2 = begin(TUNE, ALL); d = [round(level(p) - level(q), 1) for p, q in ((b, b2), (i, i2))]; ok(min(d) > 4, f"the volume of the intro counts in both: {d} dB lower")
     m.apply(events={}); wait(1); b = g.start(TUNE); wait(.5); g.end(b); ok(not b["own"], "without a setting the tune is the game's own")
-else:
+elif a.part == 6:
+    def freeze(v, sec):
+        """The whole game stands still: it asks for no sound."""
+        g.pause(v); wait(sec); v["paused"] = False
+    b = g.start(TUNE); wait(2); freeze(b, 3.2); wait(2); i = g.start(ALL); wait(.9); g.end(b, True); wait(2); freeze(i, 3.5); wait(3); g.end(i); wait(.3)
+    q = [p for v in (b, i) for p in look(v) if p[1] is not None]; back = [round(float(x[2] - y[2]), 1) for x, y in zip(q, q[1:]) if y[2] < x[2] - .3 and y[0] > x[0]]
+    ok(heard(b)[0] == heard(i)[0] == [2] and q[-1][2] > 8 and not back[1:] and max(back, default=0) < 1.2, f"the game freezes for three seconds in the tune and in the intro: the song goes on to {q[-1][2]:.1f} s, steps back {back}")
+elif a.part == 5:
     b = g.start(TUNE); wait(2); i = g.start(TAMPA); wait(2); g.end(b); g.end(i); wait(.3); y = heard(i); ok(not b["own"] and y[0] == [4] and abs(y[1]) < .2, f"the game does not say who is at home, and a team has its own intro: the tune stays the game's own, the intro is right {y}")
 print("late", round(g.late, 2)); g.s.close(); wait(.3)
 print(len(standin.failed), "failed"); os._exit(bool(standin.failed))
