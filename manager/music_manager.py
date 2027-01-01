@@ -20,7 +20,7 @@ import argparse, array, json, math, operator, os, re, shlex, socket, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import faceoff, game_songs, player
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 from events import ALONE, ARENA, GO_ON, LABELS, MENUS, NAMES, TRIGGERS, keys_of, label, team_name
 from sources import GameDeck, Deck, FRAME, Library, RATE, find_tracks, has_ffmpeg
 
@@ -67,6 +67,14 @@ def louder(data, volume):
             _tables.clear()
         table = _tables[volume] = [bend(v) for v in (*range(32768), *range(-32768, 0))]     # a negative value counts from the end
     return array.array("h", map(table.__getitem__, array.array("h", data))).tobytes()
+
+
+def name_code(name):
+    """What the game has in place of a name while a match runs (FNV-1, 32 bit)."""
+    h = 0x811C9DC5
+    for b in name.encode():
+        h = (h * 0x01000193 & 0xFFFFFFFF) ^ b
+    return h
 
 
 def fade(data):
@@ -132,7 +140,7 @@ class Event:
 
     def set_volume(self, conf):
         self.conf, self.volume = conf, round(max(.1, min(1.5, float(conf.get("volume", 1.0)))), 2)
-        self.gain = round(self.volume * (ARENA_GAIN if self.base in (*ARENA, "my-goal") else 1), 3)
+        self.gain = round(self.volume * (ARENA_GAIN if self.base in (*ARENA, "my-goal", "player-goal") else 1), 3)
 
     def decide(self):
         """Is the next song one of ours? Spread evenly: 0.25 = game, game, game, own."""
@@ -251,6 +259,7 @@ class Manager:
         for k in [k for k in self.horns if k.isdigit()]:        # in older versions this was the number of the song, and another list can have other numbers
             if int(k) in self.places:
                 self.horns[self.places[int(k)]] = self.horns.pop(k)
+        self.men = info.get("players", [])      # of the game's own rosters: [name, team]
         self.teams = info.get("teams", [])      # of all leagues: {id, key, name, league}
         self.team_keys = {t["id"]: t["key"] for t in self.teams}
         NAMES.clear(); NAMES.update({t["key"]: t["name"] for t in self.teams if t["key"].isdigit()})
@@ -409,6 +418,7 @@ class Manager:
     def link(self):
         """Which event decides about each game song: the team's setting first, then the one for all teams."""
         conf, self.by_song, known = self.conf["events"], {}, self.home_team()
+        self.shooter = self.scorer()
         self.swap = {s: self.events[k[-1] + "!"] for s in self.gone if (k := self.keys_now(s))}
         for s in self.keys:
             keys = self.keys_now(s)
@@ -419,6 +429,10 @@ class Manager:
             if self.mine and keys[-1] in ("goal-home", "goal-away") and "my-goal" in self.events:
                 self.by_song[s] = self.events["my-goal"]
                 continue
+            if self.shooter and keys[-1] in ("goal-home", "goal-away"):
+                if self.shooter in self.events:
+                    self.by_song[s] = self.events[self.shooter]
+                continue                        # else: this player keeps the game's own
             for k in (keys[:-1] + here if keys[-1] == "team-intro" and not known else here + keys[:-1]) + [keys[-1]]:
                 if ":" in k and conf.get(k, {}).get("source") == "game":
                     break                       # this team keeps the game's own
@@ -436,6 +450,8 @@ class Manager:
         """Can this event come next? Its music then lies ready. Before the arena is known: also the goal and intro songs of
         single teams, unless there are many of them (each needs a running FFmpeg)."""
         event, _, team = key.partition(":")
+        if event == "player-goal":
+            return key == self.shooter
         if not team or team == self.home or (event == "goal-horn" and self.home is None and team in self.horns.values()):
             return True
         return self.home is None and event in OWN_SONGS and sum(k.split(":")[0] in OWN_SONGS for k in self.events if ":" in k) <= 8
@@ -453,7 +469,7 @@ class Manager:
 
     def in_game(self, key):
         """The game's own songs of an event. A team without songs of its own for it: those of all teams."""
-        key = "goal-home" if key == "my-goal" else key
+        key = "goal-home" if key == "my-goal" or key.startswith("player-goal") else key
         songs = [s for s in self.songs if key in self.keys[s["id"]]]
         return songs or (self.in_game(key.split(":")[0]) if ":" in key else [])
 
@@ -937,7 +953,19 @@ class Manager:
         self.send_popup()
 
     def no_facts(self):
+        self.shooter = ""                       # the setting of the player who scored last, "" when they have none
         self.facts, self.man, self.mine = {}, (-1, 0), False        # the match as the game sees it; the man the player has, and since when; whether that one scored last
+
+    def scorer(self):
+        """The setting of the player who scored last. The game has names as codes made from their letters, so they fit in every team and after a trade."""
+        f = self.facts
+        if not f or f["scorer"] < 0 or not f["scorer_code"][1]:
+            return ""
+        for key, c in self.conf["events"].items():
+            event, _, name = key.partition(":"); words = name.split(" ")
+            if event == "player-goal" and any(name_code(" ".join(words[n:])) == f["scorer_code"][1] and f["scorer_code"][0] in (0, name_code(" ".join(words[:n]))) for n in range(1, len(words))):
+                return key
+        return ""
 
     def own_goal(self, old):
         """Did the player's own man score? In Be a Pro the player has the same man all the time. Elsewhere it changes with every pass, and nobody is their own."""
@@ -952,16 +980,17 @@ class Manager:
     def on_facts(self, v):
         """The match as the game sees it: hook/music.c says what is where."""
         old, before = self.facts, self.home_team()
-        n = [x - (1 << 32) if x >> 31 else x for x in v[:24]]; raw = struct.pack("<56I", *v[24:])
-        words = [raw[32 * i:32 * i + 32] for i in range(7)]; text = [w.split(b"\0")[0].decode("utf-8", "replace") for w in words]
+        n = [x - (1 << 32) if x >> 31 else x for x in v[:24]]; raw = struct.pack(f"<{len(v) - 24}I", *v[24:])
+        words = [raw[32 * i:32 * i + 32] for i in range(8)]; text = [w.split(b"\0")[0].decode("utf-8", "replace") for w in words]
         self.facts = dict(type=n[0], started=n[1], review=n[2], scorer=n[3], teams=n[4:6], score=n[6:8], last_scorers=n[8:10], arena=n[10], arena_audio=n[11], user=n[12], locked=n[13],
-                          scorer_id=n[14], scorer_team=n[15], scorer_number=n[16], user_id=n[17], user_number=n[18], short=text[:2], names=text[2:4], arena_name=text[4], scorer_name=text[5], user_name=text[6])
+                          scorer_id=n[14], scorer_team=n[15], scorer_number=n[16], user_id=n[17], user_number=n[18], short=text[:2], names=text[2:4], arena_name=text[4], scorer_name=text[5], user_name=text[6],
+                          scorer_code=[int.from_bytes(words[w][:4], "little") if n[22] == 4 else 0 for w in (7, 5)])        # first and last name
         mine, self.mine = self.mine, self.own_goal(old)
         self.event(event="facts", **self.facts, mine=self.mine, sizes=n[19:24], raw=[w.hex() for w in words])
         home = self.home_team()
         if home and home != self.home or before and not home:       # another arena, or the match is over
             self.set_home(home)                 # links too
-        elif mine != self.mine:
+        elif mine != self.mine or self.scorer() != self.shooter:
             self.link()
 
     def on_end(self, voice, blocks, played, missing, ms):
@@ -1050,7 +1079,7 @@ class Manager:
                     self.on_need(*values[:2])
                 elif kind == END:
                     self.on_end(*values[:5])
-                elif kind == FACTS and len(values) == 80:
+                elif kind == FACTS and len(values) in (80, 88):        # 80: the code of 0.2.0, without the first name
                     self.on_facts(values)
 
     def reset(self):

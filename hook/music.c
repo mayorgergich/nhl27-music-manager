@@ -326,7 +326,7 @@ enum { ARENA, GAME, TEAM, USER, PLAYER };
 enum { ARENA_ID, ARENA_AUDIO, ARENA_NAME, GAME_TYPE, GAME_STARTED, GAME_REVIEW, GAME_SCORER, TEAM_ID, TEAM_SHORT, TEAM_NAME, TEAM_SCORE, TEAM_SCORER,
        USER_PLAYER, USER_LOCKED, PLAYER_ID, PLAYER_TEAM, PLAYER_NUMBER, PLAYER_FIRST, PLAYER_LAST, FACTS };
 static const u8 fact_table[FACTS] = {ARENA, ARENA, ARENA, GAME, GAME, GAME, GAME, TEAM, TEAM, TEAM, TEAM, TEAM, USER, USER, PLAYER, PLAYER, PLAYER, PLAYER, PLAYER};
-typedef struct { u32 number[24]; u8 text[7][32]; } Facts;
+typedef struct { u32 number[24]; u8 text[8][32]; } Facts;
 static Facts facts_sent; static u32 facts_connection;
 
 static const u8* fact(u32 what, s32 row, u32* size) {
@@ -354,7 +354,7 @@ void facts(void) {
 	n[14] = number(PLAYER_ID, scorer); n[15] = number(PLAYER_TEAM, scorer); n[16] = number(PLAYER_NUMBER, scorer);
 	n[17] = number(PLAYER_ID, own); n[18] = number(PLAYER_NUMBER, own);
 	n[19] = words(f.text[0], TEAM_SHORT, 0); words(f.text[1], TEAM_SHORT, 1); n[20] = words(f.text[2], TEAM_NAME, 0); words(f.text[3], TEAM_NAME, 1);
-	n[21] = words(f.text[4], ARENA_NAME, 0); n[22] = words(f.text[5], PLAYER_LAST, scorer); n[23] = words(f.text[6], PLAYER_LAST, own);
+	n[21] = words(f.text[4], ARENA_NAME, 0); n[22] = words(f.text[5], PLAYER_LAST, scorer); n[23] = words(f.text[6], PLAYER_LAST, own); words(f.text[7], PLAYER_FIRST, scorer);
 	u32 same = facts_connection == now; for (u32 i = 0; i < sizeof(f) / 4 && same; i++) same = ((u32*) &f)[i] == ((u32*) &facts_sent)[i];
 	if (same) return;
 	facts_sent = f; facts_connection = now; lock(); put(4, (const u32*) &f, sizeof(f) / 4); unlock();

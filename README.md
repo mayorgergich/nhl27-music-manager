@@ -7,7 +7,7 @@ The game still decides when music starts and stops. The Music Manager only chang
 
 ![The window: one line for each moment in the game](docs/images/window.png)
 
-**Version 0.2.0 is a test version.**
+**Version 0.3.0 is a test version.**
 
 | | Linux | Windows |
 |---|---|---|
@@ -15,7 +15,7 @@ The game still decides when music starts and stops. The Music Manager only chang
 | Your own goal horn | Works in the game | Not tried yet |
 | Starting the game from the window | Works in the game (1) | Tried with Faceoff's app under Wine, without the game |
 | Your own songs, folders and playlists, settings for one team, switching songs off | Passes its tests, not yet tried in the game | Not tried yet |
-| **New in 0.2.0:** the teams of all leagues, a goal song for your Be a Pro player | Passes its tests, not yet tried in the game (2) | Not tried yet |
+| **New in 0.2.0 and 0.3.0:** the teams of all leagues, goal songs for your Be a Pro player and for any other player | Passes its tests, not yet tried in the game (2) | Not tried yet |
 
 (1) Tried with a Linux build made from Faceoff's own source. The ready-made Linux package of Faceoff has not been tried yet.
 
@@ -38,10 +38,10 @@ If a program is missing, the window names it.
 
 Get it from the [releases page](https://github.com/mayorgergich/nhl27-music-manager/releases). You do not need Python.
 
-**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.2.0-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
+**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.3.0-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
 The program is not signed, so Windows may ask before it starts: **More info**, then **Run anyway**.
 
-**Linux (64-bit):** download `NHL27-Music-Manager-0.2.0-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
+**Linux (64-bit):** download `NHL27-Music-Manager-0.3.0-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
 
 You can also [start it from the source](docs/DEVELOPING.md#starting-it).
 
@@ -76,6 +76,7 @@ Next time you only need steps 3 and 4. Changes are saved by themselves, and they
 - **Goals, horns and other short moments** take files, not the player: a player cannot start at the exact moment.
 - **Pick a team** on the left, from any league in the game, to give its home arena a goal song, a horn and whistles of its own.
 - **My pro's goal** is the song for the goals of your own player in Be a Pro.
+- **Players** on the left: a goal song for any player, by name.
 - **Click on the number of songs** in a line to listen to the game's songs and switch single ones off.
 
 The [guide](docs/GUIDE.md) explains every line and button, and has a few recipes.

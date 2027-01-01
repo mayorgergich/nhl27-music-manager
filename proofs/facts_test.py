@@ -60,7 +60,7 @@ int main(int c, char** v) {
 	num(7, 0, 501); num(7, 1, 502); str(8, 0, "AAA"); str(8, 1, "BBB"); str(9, 0, "Équipe de Test"); str(9, 1, "Second Team"); num(10, 0, 0); num(10, 1, 0);
 	num(12, 0, 47); num(14, 47, 90001); num(16, 47, 80); str(18, 47, "Own"); FRAMES(100)
 	num(6, 0, 47); num(11, 1, 47); num(10, 1, 1); num(15, 47, 1); FRAMES(100)      // a goal by the own player
-	num(6, 0, 3); num(14, 3, 90002); num(15, 3, 0); num(16, 3, 11); str(18, 3, "Other"); num(10, 0, 1); FRAMES(100)
+	num(6, 0, 3); num(14, 3, 90002); num(15, 3, 0); num(16, 3, 11); str(17, 3, "First"); str(18, 3, "Other"); num(10, 0, 1); FRAMES(100)
 	num(6, 0, 5000); FRAMES(50) num(6, 0, -7); FRAMES(50)                          // nonsense is not followed
 	u64 none = 0; memcpy(objects[2] + 0x18 + 0x30 * 7, &none, 8); FRAMES(50)       // an entry that this game does not have
 	u64 before = now(); for (int i = 0; i < 100000; i++) tick(77); fprintf(stderr, "%.2f us a frame\n", (now() - before) / 100000.0);
@@ -94,7 +94,7 @@ b = first(lambda d: d["teams"] == [501, 502] and d["user"] == 47)
 ok(b and b["names"] == ["Équipe de Test", "Second Team"] and b["short"] == ["AAA", "BBB"] and (b["arena"], b["arena_audio"], b["arena_name"]) == (77, 9, "Test Arena") and b["scorer_id"] == -1, "both teams and the arena, also with other than English letters")
 ok(b and (b["user_id"], b["user_number"], b["user_name"]) == (90001, 80, "Own"), "the player's own man")
 s = first(lambda d: d["scorer"] == 47); ok(s and s["scorer_id"] == s["user_id"] == 90001 and s["scorer_team"] == 1 and s["scorer_name"] == "Own", "a goal by the player's own man")
-s = first(lambda d: d["scorer"] == 3 and d["score"] == [1, 1]); ok(s and (s["scorer_id"], s["scorer_name"], s["scorer_team"]) == (90002, "Other", 0), "a goal by another player")
+s = first(lambda d: d["scorer"] == 3 and d["score"] == [1, 1]); ok(s and (s["scorer_id"], s["scorer_name"], s["scorer_team"]) == (90002, "Other", 0), "a goal by another player"); ok(bytes.fromhex(s["raw"][7]).split(b"\0")[0] == b"First", "with the first name")
 s = [d for d in F if d["scorer"] in (5000, -7)]; ok(len(s) >= 2 and all(d["scorer_id"] == -1 and d["scorer_name"] == "" for d in s), "a place that cannot be is not followed")
 s = F[-2]; ok(s["teams"] == [-1, -1] and s["names"][1] == "Second Team", "an entry that the game does not have is only left out")
 ok(F[-1]["names"] == ["", ""] and len(F) < 40, "after the match nothing is left, and only changes are sent")

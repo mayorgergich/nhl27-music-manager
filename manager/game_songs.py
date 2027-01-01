@@ -9,7 +9,7 @@ from game_archive import Game, GameError, blocks, rows, texts, unpack
 from game_files import BLOCK, config, place
 
 UPDATED = "The game was updated"
-VERSION = 3                     # of the list. 3: with the teams
+VERSION = 4                     # of the list. 3: with the teams, 4: with the players
 HORNS = "sound/sfx_fb/arena/goalhorn/nhl_audio_goalhorn_wave"
 BUNDLES = [("levels/game/game", "levels/game/game"), ("contentsb", "sound/music_fb/")]      # everything that is heard in the game, and a few songs on their own
 PREFIX = 750
@@ -157,6 +157,17 @@ def teams(game, own):
     return [t[3] for t in sorted(out, key=lambda t: t[:3])]
 
 
+def players(game, clubs):
+    """[name, team] of everybody in the game's own rosters. The team is "" for those without one in the list."""
+    folder = "gamemodes/database/t3db/nhl_game"; team = {t["id"]: t["name"] for t in clubs}; out = {}
+    for r in rows(game.read(folder + ".db"), game.read(folder + "-meta.xml"), "exhibitionplayerbiotable", ("firstname", "lastname", "team")):
+        if r["firstname"] and r["lastname"]:
+            where = out.setdefault(f"{r['firstname']} {r['lastname']}", [])     # some share their name, and then the song too
+            if (t := team.get(r["team"] - 1)) and t not in where:               # 0: no team
+                where.append(t)
+    return sorted(([name, ", ".join(where)] for name, where in out.items()), key=lambda p: plain(p[0]))
+
+
 def game_version(root):
     """Number and version of the game in a folder, "" when it does not say."""
     try:
@@ -276,8 +287,12 @@ def _make(root, progress):
             clubs = teams(game, {t for t, e in by_team.items() if len(e) > 1})                             # with a goal song and an intro
         except (GameError, KeyError, StopIteration, ValueError, struct.error, ElementTree.ParseError):
             clubs = []                          # and without the teams: the window then has those of the songs
+        try:
+            men = players(game, clubs)
+        except (GameError, KeyError, StopIteration, ValueError, struct.error, ElementTree.ParseError):
+            men = []                            # names can be typed
         progress(1)
-    return dict(version=VERSION, game=game_version(root), root=os.path.abspath(root), teams=clubs, songs=songs), dict(streams=len(entries), skipped=skipped, alike=open_)
+    return dict(version=VERSION, game=game_version(root), root=os.path.abspath(root), teams=clubs, players=men, songs=songs), dict(streams=len(entries), skipped=skipped, alike=open_)
 
 
 def save(info, path):

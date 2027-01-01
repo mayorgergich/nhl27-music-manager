@@ -1,8 +1,8 @@
 """The window of the Music Manager: the teams on the left, and one line per moment of the game with what plays there."""
 import os, random, signal, sys, threading
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap, QRegularExpressionValidator
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSizePolicy, QSlider,
+from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap, QRegularExpressionValidator, QStandardItem, QStandardItemModel
+from PySide6.QtWidgets import (QApplication, QComboBox, QCompleter, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSizePolicy, QSlider,
                                QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 import browser, faceoff, player
 from game_songs import UPDATED, plain
@@ -17,6 +17,7 @@ SHARES = [(1.0, "Always"), (0.5, "Every 2nd"), (0.34, "Every 3rd"), (0.25, "Ever
 OWN = ("player", "song", "list")                               # sources with settings of their own
 TEAM = Qt.UserRole
 LISTS = {".m3u", ".m3u8", ".pls"}
+PLAYERS = "@players"            # in place of a team: the page with the goal songs of single players
 STYLE = """
 * { font-size: 14px; } QWidget { background: #111922; color: #eef4fa; } QLabel { background: transparent; }
 QFrame#side { background: #0b1118; } QLabel#app { font-size: 18px; font-weight: 700; padding: 0 0 4px 6px; }
@@ -105,6 +106,23 @@ class Short(QLabel):
         super().resizeEvent(e); self.cut()
 
 
+class Names(QCompleter):
+    """The players that fit what was typed, also without accents and dots."""
+
+    def __init__(self, men, parent):
+        model = QStandardItemModel(len(men), 1)
+        for n, (name, team) in enumerate(men):
+            i = QStandardItem(f"{name}  ·  {team}" if team else name); i.setData(name, Qt.UserRole); i.setData(plain(name), Qt.UserRole + 1); model.setItem(n, i)
+        super().__init__(model, parent); model.setParent(self)
+        self.setCompletionRole(Qt.UserRole + 1); self.setFilterMode(Qt.MatchContains); self.setMaxVisibleItems(12)
+
+    def splitPath(self, text):
+        return [plain(text)]
+
+    def pathFromIndex(self, index):
+        return index.data(Qt.UserRole)
+
+
 class Row(QFrame):
     """One moment of the game: what plays there. A click on the text opens the rest of its settings below."""
 
@@ -112,9 +130,9 @@ class Row(QFrame):
         super().__init__()
         self.setObjectName("row"); self.win, self.key, conf = win, key, win.events.get(key, {})
         self.moment, _, self.team = key.partition(":")
-        self.name = QLabel(LABELS[self.moment]); self.name.setObjectName("name"); self.name.setFixedWidth(150); self.name.setToolTip(HINTS.get(self.moment, ""))
+        self.man = self.moment == "player-goal"; self.name = Short(mode=Qt.ElideRight); self.name.setText(self.team if self.man else LABELS[self.moment]); self.name.setObjectName("name"); self.name.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred); self.name.setFixedWidth(190 if self.man else 150); self.name.setToolTip(" · ".join(x for x in (self.team, win.men.get(self.team)) if x) if self.man else HINTS.get(self.moment, ""))
         self.source = Box(); self.source.setFixedWidth(170); self.source.setToolTip("Files and folders can also be dropped here")
-        for value, text in ([("same", "As all teams")] if self.team else []) + (FILES if self.moment in TRIGGERS else SOURCES):
+        for value, text in ([("same", "As all teams")] if self.team and not self.man else []) + (FILES if self.moment in TRIGGERS else SOURCES):
             self.source.addItem(text, value)
             if value == "player":
                 self.source.setItemData(self.source.count() - 1, "Not yet tried on a real Windows PC" if faceoff.WINDOWS else "What your music player or browser plays", Qt.ToolTipRole)
@@ -147,14 +165,14 @@ class Row(QFrame):
         for value, text in SHARES:
             self.share.addItem(text, value)
         self.songs = QPushButton(); self.songs.setObjectName("link"); self.songs.setToolTip("Listen to songs and switch them off"); self.songs.clicked.connect(lambda: win.browse(self))
-        self.below = QWidget(); self.below.setObjectName("plain"); box = QHBoxLayout(self.below); box.setContentsMargins(340, 2, 0, 8); box.setSpacing(8)
+        self.below = QWidget(); self.below.setObjectName("plain"); box = QHBoxLayout(self.below); box.setContentsMargins(380 if self.man else 340, 2, 0, 8); box.setSpacing(8)
         for w in (self.file, self.start_name, self.start, self.shuffle, self.fresh, self.share, self.songs):
             box.addWidget(w)
         box.addStretch(1); self.below.hide()
         box = QVBoxLayout(self); box.setContentsMargins(0, 2, 0, 2); box.setSpacing(2); box.addLayout(line); box.addWidget(self.below)
 
         self.path = conf.get("path", "")
-        self.source.setCurrentIndex(max(0, self.source.findData(conf.get("source", "same" if self.team else "game"))))
+        self.source.setCurrentIndex(max(0, self.source.findData(conf.get("source", "same" if self.team and not self.man else "game"))))
         self.share.setCurrentIndex(min(range(len(SHARES)), key=lambda i: abs(SHARES[i][0] - conf.get("share", 1.0))))
         self.last = self.source.currentData()
         own = sorted((k.split(":")[1] for k in win.events if k.startswith(key + ":")), key=team_name) if not self.team else []
@@ -165,6 +183,8 @@ class Row(QFrame):
             for t in own:
                 menu.addAction(team_name(t), lambda t=t: win.show_team(t))
             self.more.setMenu(menu); self.more.setStyleSheet("QToolButton::menu-indicator { image: none; }")
+        if self.man:
+            self.more.setText("Remove"); self.more.show(); self.more.clicked.connect(lambda: win.remove_man(self.key))
         self.draw()
         self.source.currentIndexChanged.connect(self.pick_source); self.open.clicked.connect(self.unfold); self.file.clicked.connect(self.pick_file)
         self.start.editingFinished.connect(self.changed); self.shuffle.toggled.connect(self.changed); self.fresh.toggled.connect(self.changed); self.share.currentIndexChanged.connect(self.changed)
@@ -229,7 +249,7 @@ class Row(QFrame):
 
     def pick_file(self):
         if self.source.currentData() == "song":
-            path = QFileDialog.getOpenFileName(self.win, label(self.key), self.win.folder(self.path), "Songs (" + " ".join("*" + e for e in sorted(AUDIO)) + ")")[0]
+            path = self.win.ask_song(label(self.key), self.path)
         else:
             box = QMenu(self.win)
             folder, file = box.addAction("Folder…"), box.addAction("Playlist file…")
@@ -355,11 +375,13 @@ class Window(QWidget):
                 for k in keys[:-1]:
                     own.setdefault(k.split(":")[1], set()).add(k.split(":")[0])
             leagues["NHL"] = sorted((t for t, e in own.items() if len(e) > 1), key=team_name)
+        self.men = {name: team for name, team in self.manager.men}
         self.leagues, self.league = list(leagues.items()), {t: name for name, teams in leagues.items() for t in teams}
         self.teams = list(self.league)
-        self.team = self.team if self.team in self.teams else ""
+        self.team = self.team if self.team in self.teams or self.team == PLAYERS else ""
         self.list.blockSignals(True); self.list.clear(); self.items = {}
         self.items[""] = QTreeWidgetItem(["All teams", ""]); self.items[""].setData(0, TEAM, ""); self.list.addTopLevelItem(self.items[""])
+        i = self.items[PLAYERS] = QTreeWidgetItem(["Players", ""]); i.setData(0, TEAM, PLAYERS); i.setForeground(1, QColor("#7cc4ff")); i.setTextAlignment(1, Qt.AlignRight | Qt.AlignVCenter); i.setToolTip(0, "Goal songs for single players"); self.list.addTopLevelItem(i)
         for league, teams in self.leagues:
             if teams:
                 top = QTreeWidgetItem([league, ""]); top.setFlags(Qt.ItemIsEnabled); top.setTextAlignment(1, Qt.AlignRight | Qt.AlignVCenter); self.list.addTopLevelItem(top)
@@ -377,7 +399,7 @@ class Window(QWidget):
                 there = all(w in plain(f"{i.text(0)} {top.text(0)}") for w in words); i.setHidden(not there); hits += there
             top.setHidden(bool(words) and not hits)
             top.setExpanded(bool(hits) if words else top.text(0) in self.opened or self.league.get(self.team) == top.text(0))
-        if not words and self.team:
+        if not words and self.team in self.teams:
             self.list.scrollToItem(self.items[self.team])
 
     def fold(self, item):
@@ -394,7 +416,7 @@ class Window(QWidget):
 
     def show_team(self, team):
         team = team if team in self.items else ""
-        if team:
+        if team in self.teams:
             self.items[team].parent().setExpanded(True)
         self.list.blockSignals(True); self.list.setCurrentItem(self.items[team]); self.list.blockSignals(False)
         if self.team != team:
@@ -406,6 +428,7 @@ class Window(QWidget):
         for t in self.teams:
             n = sum(k.endswith(":" + t) for k in self.events)
             self.items[t].setText(1, f"{n} own" if n else "")
+        n = sum(k.startswith("player-goal:") for k in self.events); self.items[PLAYERS].setText(1, str(n) if n else "")
         for n in range(self.list.topLevelItemCount()):
             self.mark_league(self.list.topLevelItem(n))
 
@@ -419,6 +442,8 @@ class Window(QWidget):
 
     def keys(self):
         """[(group, keys)] of what is shown"""
+        if self.team == PLAYERS:
+            return [("", sorted((k for k in self.events if k.startswith("player-goal:")), key=plain))]
         out = [(g, [f"{e}:{self.team}" if self.team else e for e in events if not self.team or e in ARENA]) for g, events in GROUPS.items()]
         return [(g, keys) for g, keys in out if keys]
 
@@ -426,13 +451,40 @@ class Window(QWidget):
         self.quiet()
         inner, self.rows = QWidget(), {}; box = QVBoxLayout(inner); box.setContentsMargins(0, 0, 10, 8); box.setSpacing(0)
         for group, keys in self.keys():
-            head = QLabel(group); head.setObjectName("group"); head.setIndent(0); box.addWidget(head)
+            if self.team == PLAYERS:
+                self.add = QLineEdit(); self.add.setPlaceholderText("Add a player"); self.add.setClearButtonEnabled(True); self.add.setFixedWidth(430); self.add.setToolTip("Somebody who is not in the list: first and last name as in the game")
+                self.names = Names(self.manager.men, self.add); self.add.setCompleter(self.names); self.names.activated[str].connect(lambda name: QTimer.singleShot(0, lambda: self.add_man(name))); self.add.returnPressed.connect(lambda: self.add_man(self.add.text()))
+                box.addSpacing(6); box.addWidget(self.add); box.addSpacing(10)
+            else:
+                head = QLabel(group); head.setObjectName("group"); head.setIndent(0); box.addWidget(head)
             for key in keys:
                 self.rows[key] = Row(self, key); box.addWidget(self.rows[key])
         box.addStretch(1)
         self.area.setWidget(inner)              # the old lines go with their widget
-        self.head.setText(team_name(self.team) if self.team else "All teams"); self.place.setVisible(bool(self.team)); self.place.setText(f"{self.league.get(self.team)} · In the home arena")
+        men = self.team == PLAYERS
+        self.head.setText("Players" if men else team_name(self.team) if self.team else "All teams"); self.place.setVisible(bool(self.team)); self.place.setText("Goal songs, in every arena" if men else f"{self.league.get(self.team)} · In the home arena")
+        self.everywhere.setHidden(men); self.back.setHidden(men)
         self.back.setText("As all teams" if self.team else "Game music"); self.back.setToolTip("All lines of this team" if self.team else "All lines, also goals and other sounds. Teams keep their own")
+
+    def add_man(self, name):
+        """A song for the goals of one player: asks for the file, and without one nothing is added."""
+        name = " ".join(name.split()); known = next((n for n in self.men if plain(n) == plain(name)), None); name = known or name
+        if self.team != PLAYERS or " " not in name or ":" in name:
+            return
+        key = "player-goal:" + name
+        if key not in self.events:
+            path = self.ask_song(f"{name}'s goal song", "")
+            if not path:
+                return
+            self.events[key] = dict(source="song", path=path); self.no_undo(); self.mark_teams(); self.later.start()
+        self.fill(); QTimer.singleShot(0, lambda: key in self.rows and self.area.ensureWidgetVisible(self.rows[key], 0, 12))
+
+    def remove_man(self, key):
+        before = dict(self.events); self.events.pop(key, None); self.before = before
+        QTimer.singleShot(0, self.fill); self.mark_teams(); self.undo.show(); self.later.start()
+
+    def ask_song(self, title, path):
+        return QFileDialog.getOpenFileName(self, title, self.folder(path), "Songs (" + " ".join("*" + e for e in sorted(AUDIO)) + ")")[0]
 
     def set_all(self, mine):
         """My player on every line that can have it, or everything back."""

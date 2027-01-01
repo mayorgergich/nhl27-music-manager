@@ -143,8 +143,9 @@ None of them needs the running game, and nothing can be heard. They need numpy a
 | `overlap_test.py` | Stoppage, penalty and hype songs over each other | 8 | |
 | `highlights_test.py` | TV highlights, the beginning of a match until the puck is dropped, own horn over it, a match that was left | 33 | a computer that is not busy |
 | `songs_off_test.py` | Songs that are switched off | 17 | the game folder named in the list |
-| `facts_test.py` | The facts of the match from the compiled hook, with made-up tables | 9 | clang, `--work` |
+| `facts_test.py` | The facts of the match from the compiled hook, with made-up tables | 10 | clang, `--work` |
 | `my_goal_test.py` | The goal song of the player's own man | 21 | |
+| `players_test.py` | Goal songs for single players: the list, who scored, the page in the window | 26 | |
 | `teams_test.py` | The teams from the game's folder, and the settings of the home team | 23 | `--game GAME_FOLDER` |
 | `seam_test.py` | The seam between two songs of the player | 7 | no song list |
 | `offline_swap_test.py` | The whole way: real song blocks, Faceoff's decoder with the hook, the manager, the sound the game would get. Files, playlists, shares, teams, horns, silence | 17 | P, B |

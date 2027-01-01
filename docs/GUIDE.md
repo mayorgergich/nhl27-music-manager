@@ -84,6 +84,15 @@ Pick a team on the left to give it its own goal song, horn, whistles and more. E
 - **My pro's goal** is under "All teams": the song for a goal by your own player in Be a Pro, in every arena. It plays where the game plays a goal song.
 - The game also blows the horn just before the intro: a team's own horn sounds there too.
 
+## Goal songs for single players
+
+Click on **Players** on the left, type a name and choose the file. The song plays when this player scores, in every arena, if the game plays a goal song at that moment.
+
+- It comes before the song of the team. **My pro's goal** comes before both.
+- The player is known by first and last name, so the song stays after a trade. Two players with the same full name share it.
+- Somebody who is not in the list, such as a rookie of your franchise: type first and last name as the game writes them, and press Enter.
+- "Game sound" keeps the game's own goal song for this player, also where the team has one of yours.
+
 ## Volume and mixing
 
 - Every line with something of yours has a volume from 10 to 150 %. It works at once, also in the middle of a song. **Double-click the slider** to go back to 100 %.
