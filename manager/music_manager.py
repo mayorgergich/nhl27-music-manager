@@ -1140,6 +1140,8 @@ class Manager:
         n, f = self.now, self.facts
         if not n or n.get("Game_Clock") is None:
             return False
+        if n.get("Game_IsGameOver") and not moment.startswith("goal-"):
+            return False
         both = lambda name, d=n: [x or 0 for x in d.get(name) or (0, 0)]
         if moment == "shootout":
             return bool(n.get("Game_SOGame") or n.get("Game_IsPenaltyShot"))
@@ -1243,7 +1245,7 @@ class Manager:
         ready = v.left(); data, rest = ready[:int(long * RATE) * FRAME], ready[int(long * RATE) * FRAME:]
         more = b"" if rest or v.wait else v.source.read(int(long * RATE) - len(data) // FRAME)
         v.sent += (len(data) + len(more)) // FRAME
-        v.tail, v.have, v.since, v.owed, v.leaving = b"", 0, time.monotonic(), 0, True
+        v.tail, v.have, v.since, v.owed, v.leaving, v.waited = b"", 0, time.monotonic(), 0, True, True       # waited: the silence after it is meant
         self.send(REPLACE, struct.pack("<I", voice) + louder(fall(data + more, long, long), v.event.gain))
         self.event(event="leave", voice=voice, seconds=round(long, 2))
 
