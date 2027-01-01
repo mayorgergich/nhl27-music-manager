@@ -3,13 +3,13 @@
 **New in 0.3.8: the intro song no longer starts over when the game freezes**
 
 - If the game stood still for a few seconds during a team's intro, a song from an audio file could start again from its beginning. Now it goes on.
-- Found in a real match on Linux. The fix passes its tests, but has not been heard in the game yet.
+- Found in a real match on Linux. The fix passes its tests with a simulated freeze. A real match on Linux played fine with it, but did not freeze for that long.
 
 **Since 0.3.7: your Team intro song starts with the opening tune**
 
 - The game plays a TV tune before a team's intro, when the teams are first shown. Your song used to wait for the intro, often about 13 seconds. Now it starts with the tune and goes on in the intro, also from an audio file and for a single team.
 - If you set **Broadcast**, that still counts for the opening tune. For one song all the way through, set Broadcast back to the game's own.
-- Heard in a real match on Linux, with an audio file as the intro. Not yet tried in the game: a song for a single team, and Windows.
+- Heard in a real match on Linux, with an audio file as the intro, also for a single team. Not yet tried on Windows.
 
 **Since 0.3.6: every NHL team is always in the list**
 
