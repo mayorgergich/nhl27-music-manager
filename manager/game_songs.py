@@ -2,13 +2,14 @@
 """Make the song list from the player's own copy of the game (read-only). The list holds names, titles, lengths, checksums and where each song lies, no sound.
 usage: python3 game_songs.py GAME_FOLDER [--out songs.json]
 The window does the same with "Choose the game folder". Songs are told apart by their first compressed blocks (see docs/music-swap.md)."""
-import argparse, collections, csv, hashlib, json, os, re, struct, sys, zlib
+import argparse, collections, csv, hashlib, json, os, re, struct, sys, unicodedata, zlib
+from xml.etree import ElementTree
 from events import keys_of
-from game_archive import Game, GameError, blocks, texts, unpack
+from game_archive import Game, GameError, blocks, rows, texts, unpack
 from game_files import BLOCK, config, place
 
 UPDATED = "The game was updated"
-VERSION = 2                     # of the list
+VERSION = 3                     # of the list. 3: with the teams
 HORNS = "sound/sfx_fb/arena/goalhorn/nhl_audio_goalhorn_wave"
 BUNDLES = [("levels/game/game", "levels/game/game"), ("contentsb", "sound/music_fb/")]      # everything that is heard in the game, and a few songs on their own
 PREFIX = 750
@@ -126,6 +127,36 @@ def titles(songs, ids, table):
                 s["title"] = team[m[1]]
 
 
+NO_CLUBS = (16, 17, 18, 19, 23, 35)         # leagues of the game that are none: custom teams, World of CHEL, mascots, 3 on 3, Pro-Am, HUT
+CITIES = {"losangeles": "la", "vegas": "lasvegas"}      # where the name of a song and that of the club differ
+
+
+def plain(text):
+    return "".join(c for c in unicodedata.normalize("NFKD", text).casefold() if c.isalnum())
+
+
+def teams(game, own):
+    """[{id, key, name, league}] of all teams, league by league as the game has them. id: the number the game has for a team. key: the one in the
+    settings; for the clubs with songs of their own (`own`) it is the name in those songs, else the number."""
+    folder = "gamemodes/database/t3db/nhl_game"
+    data, meta = game.read(folder + ".db"), game.read(folder + "-meta.xml")
+    leagues = {r["leagueid"]: r for r in rows(data, meta, "stockleagues", ("leagueid", "orderid", "name"))}
+    text, out = texts(game.read("loc/eng_us.db"), {r["name"] for r in leagues.values()}), []
+    for r in rows(data, meta, "exhibitionteams", ("index", "teamname", "league", "active")):
+        league = leagues.get(r["league"])
+        if not r["active"] or not r["teamname"] or league is None or r["league"] in NO_CLUBS:
+            continue
+        # the game writes the o of Malmo with a Russian letter: nobody would find it
+        name, where, order, key = r["teamname"].strip().replace("\u04e7", "\u00f6"), text.get(league["name"], league["name"]).replace("\u00ae", "").strip(), league["orderid"], str(r["index"])
+        if r["league"] == 0:
+            full = plain(name); full = next((v + full[len(k):] for k, v in CITIES.items() if full.startswith(k)), full)
+            key = max((o for o in own if full.startswith(o)), key=len, default=None)
+            if key is None:                     # the all-star teams of the divisions
+                key, where, order = str(r["index"]), where + " All-Stars", 21.5
+        out.append((order, where, plain(name), dict(id=r["index"], key=key, name=name.split(" - ")[0], league=where)))
+    return [t[3] for t in sorted(out, key=lambda t: t[:3])]
+
+
 def game_version(root):
     """Number and version of the game in a folder, "" when it does not say."""
     try:
@@ -237,8 +268,16 @@ def _make(root, progress):
             titles(songs, ids, {i: text[n] for i, n in rows.items() if n in text})
         except (GameError, KeyError, ValueError, struct.error):
             titles(songs, {}, {})               # the list works without titles too
+        by_team = collections.defaultdict(set)
+        for s in songs:
+            for event, _, team in (k.partition(":") for k in keys_of(s["places"])[:-1]):
+                by_team[team].add(event)
+        try:
+            clubs = teams(game, {t for t, e in by_team.items() if len(e) > 1})                             # with a goal song and an intro
+        except (GameError, KeyError, StopIteration, ValueError, struct.error, ElementTree.ParseError):
+            clubs = []                          # and without the teams: the window then has those of the songs
         progress(1)
-    return dict(version=VERSION, game=game_version(root), root=os.path.abspath(root), songs=songs), dict(streams=len(entries), skipped=skipped, alike=open_)
+    return dict(version=VERSION, game=game_version(root), root=os.path.abspath(root), teams=clubs, songs=songs), dict(streams=len(entries), skipped=skipped, alike=open_)
 
 
 def save(info, path):
@@ -259,7 +298,7 @@ def main():
     except GameError as e:
         sys.exit(f"\n{e}")
     save(info, a.out); songs = info["songs"]
-    print(f"\r{info['game']}: {len(songs)} songs from {facts['streams']} places,", sum("title" in s for s in songs), "with a title; not usable", facts["skipped"], "; not told apart", facts["alike"])
+    print(f"\r{info['game']}: {len(songs)} songs from {facts['streams']} places, {len(info['teams'])} teams,", sum("title" in s for s in songs), "with a title; not usable", facts["skipped"], "; not told apart", facts["alike"])
     print(dict(collections.Counter((keys_of(s["places"]) or ["no line"])[-1] for s in songs)))
 
 

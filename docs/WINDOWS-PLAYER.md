@@ -1,6 +1,6 @@
 # The music player on Windows
 
-**Experimental, not yet tried on a real Windows PC.** It is part of version 0.1.0 so that people with Windows can try it and tell us what they find.
+**Experimental, not yet tried on a real Windows PC.** It is part of the Music Manager so that people with Windows can try it and tell us what they find.
 It could not be tested here: Wine has neither of the two Windows functions it needs.
 
 ## What to try on a real Windows PC

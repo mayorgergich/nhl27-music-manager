@@ -3,11 +3,15 @@
 // No address of the game is in here: manager/game_patch.py finds them in the player's own game and writes them into the two
 // tables below. hook/build.py compiles this file to manager/game_code.json.
 typedef unsigned char u8; typedef unsigned short u16; typedef short s16; typedef unsigned int u32; typedef int s32;
-typedef unsigned long long u64;
+typedef unsigned long long u64; typedef long long s64;
 
 // Where the game keeps the addresses of the functions it imports; the order is IMPORTS in manager/game_patch.py.
 u64 game_imports[15] __attribute__((section(".data"))) = {1};
 u64 popup_original __attribute__((section(".data"))) = 1; // the function that shows the song pop-up
+// The facts of the match: the game's tables, where each entry lies in its table (FACTS in manager/game_patch.py), and the call that is made every frame.
+u64 fact_tables[5] __attribute__((section(".data"))) = {1};
+u32 fact_at[24] __attribute__((section(".data"))) = {1};
+u64 tick_original __attribute__((section(".data"))) = 1;
 #define IMPORT(place, ret, ...) (*(ret (**)(__VA_ARGS__))game_imports[place])
 #define AjmInitialize   IMPORT(0, int, u64, u32*)
 #define AjmCreate       IMPORT(1, int, u32, u32, u64, u32*)
@@ -37,7 +41,7 @@ typedef struct { u32 song, used, action, cue, layers; u64 time; } Decision;
 typedef struct { u32 id; Chain sound; } Cue;
 typedef struct { u32 id, connection, requested, played, missing; u64 started; Chain sound; } Voice;
 typedef struct { u32 instance, codec, encoding, channels, block, mode, song, total, voice, connection; u64 hash, bytes; } Stream;
-typedef struct { u32 size; u8 data[40]; } Message;
+typedef struct { u32 size; u8 data[344]; } Message;
 
 u16 music_port __attribute__((section(".data"))) = 27127; // written by manager/game_patch.py
 
@@ -317,8 +321,48 @@ int w_decode(void* info, u32 instance, const u8* in, u64 size, void* pcm, u64 pc
 	}
 	return r;
 }
+// ---- the facts of the match: who plays, where, and who scored. Only read, on the game's own thread, and sent when something changed.
+enum { ARENA, GAME, TEAM, USER, PLAYER };
+enum { ARENA_ID, ARENA_AUDIO, ARENA_NAME, GAME_TYPE, GAME_STARTED, GAME_REVIEW, GAME_SCORER, TEAM_ID, TEAM_SHORT, TEAM_NAME, TEAM_SCORE, TEAM_SCORER,
+       USER_PLAYER, USER_LOCKED, PLAYER_ID, PLAYER_TEAM, PLAYER_NUMBER, PLAYER_FIRST, PLAYER_LAST, FACTS };
+static const u8 fact_table[FACTS] = {ARENA, ARENA, ARENA, GAME, GAME, GAME, GAME, TEAM, TEAM, TEAM, TEAM, TEAM, USER, USER, PLAYER, PLAYER, PLAYER, PLAYER, PLAYER};
+typedef struct { u32 number[24]; u8 text[7][32]; } Facts;
+static Facts facts_sent; static u32 facts_connection;
+
+static const u8* fact(u32 what, s32 row, u32* size) {
+	const u8* table = *(const u8* volatile*) fact_tables[fact_table[what]]; if (!table) return 0;
+	const u8* entry = table + fact_at[what]; const u8* values = *(const u8**) entry; s32 first = *(const s32*) (entry + 0x18); u64 step = *(const u64*) (entry + 0x20);
+	if (!values || !step || step > 4096) return 0;
+	*size = step; return values + (s64) (row - first) * (s64) step;
+}
+static u32 number(u32 what, s32 row) {
+	u32 size; const u8* p = row < 0 ? 0 : fact(what, row, &size); if (!p) return ~0u;
+	return size >= 4 ? *(const u32*) p : size >= 2 ? *(const u16*) p : *p;
+}
+static u32 words(u8* to, u32 what, s32 row) {
+	u32 size; const u8* p = row < 0 ? 0 : fact(what, row, &size); if (!p) return 0;
+	memcpy(to, p, size < 32 ? size : 32); return size;
+}
+static s32 player(u32 index) { return index < 80 ? (s32) index : -1; } // team * 40 + place in the line-up
+void facts(void) {
+	static Facts f; u32 now = connection; if (!now || !fact_tables[0]) return;
+	memset(&f, 0, sizeof(f)); u32* n = f.number;
+	n[0] = number(GAME_TYPE, 0); n[1] = number(GAME_STARTED, 0); n[2] = number(GAME_REVIEW, 0); n[3] = number(GAME_SCORER, 0);
+	for (u32 i = 0; i < 2; i++) { n[4 + i] = number(TEAM_ID, i); n[6 + i] = number(TEAM_SCORE, i); n[8 + i] = number(TEAM_SCORER, i); }
+	n[10] = number(ARENA_ID, 0); n[11] = number(ARENA_AUDIO, 0); n[12] = number(USER_PLAYER, 0); n[13] = number(USER_LOCKED, 0);
+	s32 scorer = player(n[3]), own = player(n[12]);
+	n[14] = number(PLAYER_ID, scorer); n[15] = number(PLAYER_TEAM, scorer); n[16] = number(PLAYER_NUMBER, scorer);
+	n[17] = number(PLAYER_ID, own); n[18] = number(PLAYER_NUMBER, own);
+	n[19] = words(f.text[0], TEAM_SHORT, 0); words(f.text[1], TEAM_SHORT, 1); n[20] = words(f.text[2], TEAM_NAME, 0); words(f.text[3], TEAM_NAME, 1);
+	n[21] = words(f.text[4], ARENA_NAME, 0); n[22] = words(f.text[5], PLAYER_LAST, scorer); n[23] = words(f.text[6], PLAYER_LAST, own);
+	u32 same = facts_connection == now; for (u32 i = 0; i < sizeof(f) / 4 && same; i++) same = ((u32*) &f)[i] == ((u32*) &facts_sent)[i];
+	if (same) return;
+	facts_sent = f; facts_connection = now; lock(); put(4, (const u32*) &f, sizeof(f) / 4); unlock();
+}
+
 // The song pop-up, called from the game's music listener (same code as in the hook).
-__asm__(".globl popup_show, popup_check\n"
+__asm__(".globl popup_show, popup_check, facts_tick\n"
+        "facts_tick: push %rdi\n call facts\n pop %rdi\n movq tick_original(%rip), %r11\n jmpq *%r11\n"
         "popup_show: movq popup_text(%rip), %rax\n test %rax, %rax\n je 1f\n xorl %esi, %esi\n leaq 0x100(%rax), %rdx\n movq %rax, %rcx\n"
         "1: movq popup_original(%rip), %r11\n jmpq *%r11\n"
         "popup_check: movl 0x54(%rbx), %eax\n test %eax, %eax\n jle 3f\n cmpl $0, popup_again(%rip)\n je 2f\n movl $0, popup_again(%rip)\n movl $-1, 0x68(%rbx)\n"

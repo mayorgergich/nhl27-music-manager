@@ -89,6 +89,8 @@ if a.game:
     t = time.monotonic(); d = game_patch.make(a.game, 27127); t = time.monotonic() - t; at = [x["offset"] for x in d["mods"][0]["memory"][:7]]
     if d["version"] == "01.003.001":
         ok(hashlib.sha256(" ".join(at).encode()).hexdigest() == "3053b7a4e71f5feb2fc2e10e8aa1e213ed1b863323e969812efc73f958cfd5bf", f"the real game: the places that worked in the game ({t:.1f} s)")
+        f = game_patch.places(a.game + "/eboot.bin")["facts"]
+        ok(f and len(d["mods"][0]["memory"][7]["on"]) == 10 and d["mods"][0]["memory"][7]["offset"] == "34f90ea" and f["entries"][game_patch.FACTS.index("Game_LastScorerPlayerIndex")] == 0x1278, "the real game: the tables with the teams, the arena and the scorer")
 try:
     import build
     made = build.build(); ok(made == OURS, f"game_code.json is hook/music.c, compiled ({len(OURS['code']) // 2} bytes)")

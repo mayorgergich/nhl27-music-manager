@@ -47,7 +47,7 @@ def ok(good, text):
 
 if a.picture_only:
     m.scan(); m.build(); m.playing = ("menu", "Some Artist - Some Song", True); m.conn = None
-    spin(1.2); w.grab().save("window.png"); w.resize(1150, 1230); spin(.3); w.grab().save("window-all.png")
+    spin(1.2); w.grab().save("window.png"); w.resize(1240, 1400); spin(.3); w.grab().save("window-all.png")
     m.home = "tampabay"; w.show_team("vancouver"); spin(.8); w.resize(1150, 760); spin(.3); w.grab().save("window-team.png")
     w.show_team(""); spin(.3); names = [s["places"][0] for s in m.in_game("stoppage")]; w.off |= {names[2], names[5], names[6]}; w.browse(w.rows["menu"]); spin(.3); w.browser.grab().save("songs-menu.png")
     w.rows["stoppage"].source.setCurrentIndex(0); w.browse(w.rows["stoppage"]); spin(.3); w.browser.mark(w.browser.items()[3]); w.browser.grab().save("songs-stoppage.png"); w.resize(1150, 820); spin(.2); w.grab().save("window-off.png"); os._exit(0)
@@ -55,11 +55,11 @@ import numpy as np
 threading.Thread(target=m.serve, daemon=True).start(); spin(1)
 game = subprocess.Popen([a.program, "replay", "menu.blk@900,menu.blk@900,goal.blk@900,menu.blk@600", "pcm", "27162", "1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 spin(3); ok(m.playing == ("menu", m.names[789], False) and w.now.text() == "Game music", f"first song is the game's: {w.now.text()} / {w.what.text()}")
-w.rows["menu"].drop(f"{a.work}/menu song.flac"); ok("goal-home:vancouver" not in w.rows and w.pick.count() == 33, f"{w.pick.count() - 1} teams to choose from"); w.show_team("vancouver"); spin(1.2)
+w.rows["menu"].drop(f"{a.work}/menu song.flac"); ok("goal-home:vancouver" not in w.rows and len(w.teams) == len(m.teams) > 300 and w.leagues[0][0] == "NHL" and len(w.leagues[0][1]) == 32, f"{len(w.teams)} teams in {len(w.leagues)} leagues to choose from"); w.show_team("vancouver"); spin(1.2)
 ok(set(w.rows) == {f"{e}:vancouver" for e in ARENA}, f"one team: {len(w.rows)} events"); r = w.rows["goal-home:vancouver"]; hidden = r.volume.isHidden(); r.drop(f"{a.work}/arena"); ok(hidden and not r.volume.isHidden(), "a volume only where something of your own plays"); r.volume.slider.setValue(10); w.grab().save("team.png")
-w.show_team(""); spin(.1); ok(w.rows["goal-home"].more.text() == "1 team" and w.pick.itemText(w.pick.findData("vancouver")).endswith("•"), "all teams: shows which one has its own"); w.rows["menu"].start.setText("0:05"); w.rows["menu"].changed(); spin(3.5); until(lambda: w.now.text() == "menu song")
+w.show_team(""); spin(.1); ok(w.rows["goal-home"].more.text() == "1 team" and w.items["vancouver"].text(1) == "1 own", "all teams: shows which one has its own"); w.rows["menu"].start.setText("0:05"); w.rows["menu"].changed(); spin(3.5); until(lambda: w.now.text() == "menu song")
 ok(w.now.text() == "menu song" and w.what.text() == "Menu songs", f"after a change in the window: {w.now.text()} / {w.what.text()}"); w.grab().save("running.png")
-spin(4); until(lambda: w.what.text() == "Home goal"); ok(w.what.text() == "Home goal" and w.arena.text() == "Arena: Vancouver" and w.now.text() in ("one", "two"), f"{w.now.text()} / {w.what.text()}")
+spin(4); until(lambda: w.what.text() == "Goal song"); ok(w.what.text() == "Goal song" and w.arena.text() == "Arena: Vancouver" and w.now.text() in ("one", "two"), f"{w.now.text()} / {w.what.text()}")
 w.rows["menu"].source.setCurrentIndex(0)
 while game.poll() is None:
     spin(.1)
@@ -85,9 +85,9 @@ class Speakers:                                 # nothing can be heard in the te
     def stop(self): pass
 
 
-w.rows["menu"].source.setCurrentIndex(0); w.browse(w.rows["menu"]); b = w.browser; b.listen.device = Speakers; n = len(b.items()); ok(n == m.count("menu") and b.count.text() == f"{n} of {n} on" and w.rows["menu"].songs.text() == f"{n} songs", f"menu songs: {b.count.text()}")
+w.rows["menu"].source.setCurrentIndex(0); w.browse(w.rows["menu"]); b = w.browser; b.listen.device = w.listen.device = Speakers; n = len(b.items()); ok(n == m.count("menu") and b.count.text() == f"{n} of {n} on" and w.rows["menu"].songs.text() == f"{n} game songs", f"menu songs: {b.count.text()}")
 b.items()[1].setCheckState(1, window.Qt.Unchecked); spin(1); first = b.items()[1].data(0, browser.PLACE)
-ok(json.load(open("config.json"))["off"] == [first] and w.rows["menu"].songs.text() == f"{n - 1} of {n} songs" and "menu!" in m.events, f"one switched off: {w.rows['menu'].songs.text()}, saved and at work")
+ok(json.load(open("config.json"))["off"] == [first] and w.rows["menu"].songs.text() == f"{n - 1} of {n} game songs" and "menu!" in m.events, f"one switched off: {w.rows['menu'].songs.text()}, saved and at work")
 word = b.items()[1].text(1).split()[0]; b.search.setText(word.upper()); seen = [i for i in b.items() if not i.isHidden()]; b.switch(True); b.search.setText(""); spin(1)
 ok(0 < len(seen) < n and b.count.text() == f"{n} of {n} on" and json.load(open("config.json"))["off"] == [], f"search for {word}: {len(seen)} shown, switched on again")
 if m.root:
@@ -95,4 +95,23 @@ if m.root:
 r = w.rows["stoppage"]; r.drop(f"{a.work}/arena"); spin(1.5); w.browse(r); b = w.browser; b.listen.device = Speakers; files = [(i.text(1), i.text(3)) for i in b.items()]; ok(files == [("one", "0:20"), ("two", "0:20")] and r.songs.text() == "2 songs", f"a folder: its own tracks {files}")
 Speakers.heard = 0; b.hear(b.items()[0]); spin(.7); ok(Speakers.heard > 96000, "listen to a track of the folder"); b.items()[0].setCheckState(1, window.Qt.Unchecked); spin(1); ok(m.events["stoppage"].source.tracks == [f"{a.work}/arena/two.ogg"] and r.songs.text() == "1 of 2 songs", f"a track switched off: {r.songs.text()}")
 b.game.click(); ok(len(b.items()) == m.count("stoppage"), f"the game's own songs of the same line: {b.count.text()}"); b.close(); ok(b.listen.process is None, "closed: silent")
+r.hear.click(); spin(.5); on = r.hear.text(), w.listen.process is not None; r.hear.click(); ok(on == ("Stop", True) and r.hear.text() == "Listen" and w.listen.process is None, "listen to your own file in the line, and stop")
+
+# the big buttons, the team list, a playlist with holes
+w.off.clear(); before = dict(w.events); w.everywhere.click(); mine = {k for k, r in w.rows.items() if r.source.currentData() == "player"}
+ok(mine == set(music) and w.events["goal-home:vancouver"] == before["goal-home:vancouver"] and not w.undo.isHidden(), f"my player everywhere: {len(mine)} music lines, goals and teams as before")
+w.undo.click(); ok(w.events == before and w.undo.isHidden(), "undo: as before"); w.back.click(); ok({k for k in w.events} == {"goal-home:vancouver"}, "game music: every line back, teams keep theirs"); w.undo.click()
+w.search.setText("tampa"); ok([t for t in w.teams if not w.items[t].isHidden()][0] == "tampabay" and sum(not w.items[t].isHidden() for t in w.teams) < 4, "find a team"); w.first_found(); spin(.2); ok(w.head.text() == "Tampa Bay" and len(w.rows) == len(ARENA), "enter shows it"); w.search.setText(""); ok(not any(w.items[t].isHidden() for t in w.teams), "all teams again")
+visible = lambda: [t for t in w.teams if not w.items[t].isHidden() and w.items[t].parent().isExpanded()]
+league = {w.list.topLevelItem(n).text(0): w.list.topLevelItem(n) for n in range(1, w.list.topLevelItemCount())}
+ok(visible() == w.leagues[0][1], "only the NHL is open"); w.fold(league["SHL"]); n = len(visible()); w.fold(league["SHL"]); ok(n == 32 + league["SHL"].childCount() and len(visible()) == 32, "a click opens a league, another one closes it")
+w.search.setText("malmo"); ok([w.items[t].text(0) for t in visible()] == ["Malmö Redhawks"], "found without the dots, in a league that is closed"); w.first_found(); spin(.2); ok(w.head.text() == "Malmö Redhawks" and w.place.text().startswith("SHL") and len(w.rows) == len(ARENA), "a team of another league has the same lines"); w.search.setText(""); ok(w.team in visible(), "its league stays open")
+keep = m.teams; m.teams = []; w.load(); ok(len(w.teams) == 32 and w.team in ("", "tampabay"), "a song list without teams: the 32 clubs"); m.teams = keep; w.load(); w.show_team("tampabay"); spin(.2)
+w.show_team("vancouver"); spin(.2); w.back.click(); ok(not any(":vancouver" in k for k in w.events) and w.items["vancouver"].text(1) == "", "a team as all teams"); w.undo.click(); w.show_team(""); spin(.2)
+open("holes.m3u", "w").write("arena/one.ogg\nnot there.mp3\nhttp://example.org/radio\n"); r = w.rows["win"]; r.drop(f"{a.work}/holes.m3u"); spin(1.5); w.refresh(); ok(r.warn.text() == "!" and r.warn.toolTip() == "2 songs of the playlist not found", f"a playlist with holes: {r.warn.toolTip()}")
+r.open.click(); one = not r.below.isHidden() and r.shuffle.isVisible(); w.rows["stoppage"].open.click(); ok(one and r.below.isHidden() and not w.rows["stoppage"].below.isHidden(), "more settings: one line open at a time")
+from PySide6.QtCore import QMimeData, QPointF, QUrl
+from PySide6.QtGui import QDropEvent
+spin(.1); w.area.verticalScrollBar().setValue(0); spin(.1); r = w.rows["menu"]; data = QMimeData(); data.setUrls([QUrl.fromLocalFile(f"{a.work}/horn.mp3")]); at = r.mapTo(w, r.rect().center())
+w.dropEvent(QDropEvent(QPointF(at), window.Qt.CopyAction, data, window.Qt.LeftButton, window.Qt.NoModifier)); ok(w.events["menu"] == {"source": "song", "path": f"{a.work}/horn.mp3"}, "a file dropped on a line")
 print(failed, "failed"); sys.stdout.flush(); os._exit(failed > 0)

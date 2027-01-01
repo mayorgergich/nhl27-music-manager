@@ -37,6 +37,7 @@ counts type and payload, at most 4 MiB. All numbers are little endian u32 unless
 | 1 | Start | voice, song, layer, action, cue, blocks heard so far, total blocks, frames taken from the cue |
 | 2 | Need | voice, frames. Asked for early, about one second is kept ready |
 | 3 | End | voice, blocks played, own frames played, frames of silence because sound was late, milliseconds since the start |
+| 4 | Facts | The match as the game sees it, each time something in it changes: 24 numbers (kind of game, started, review, scorer, both team ids, both scores, last scorer of each team, arena, arena for the sound, the player's man, the man they are locked to, id, team and number of the scorer, id and number of the player's man, five text sizes), then 7 texts of 32 bytes. -1: not known. Not sent when the game's tables are not found |
 
 Start is sent for every song that the table names, also for songs that are left alone. `voice` is a new number for every start.
 

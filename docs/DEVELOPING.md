@@ -143,13 +143,16 @@ None of them needs the running game, and nothing can be heard. They need numpy a
 | `overlap_test.py` | Stoppage, penalty and hype songs over each other | 8 | |
 | `highlights_test.py` | TV highlights, the beginning of a match until the puck is dropped, own horn over it, a match that was left | 33 | a computer that is not busy |
 | `songs_off_test.py` | Songs that are switched off | 17 | the game folder named in the list |
+| `facts_test.py` | The facts of the match from the compiled hook, with made-up tables | 9 | clang, `--work` |
+| `my_goal_test.py` | The goal song of the player's own man | 21 | |
+| `teams_test.py` | The teams from the game's folder, and the settings of the home team | 23 | `--game GAME_FOLDER` |
 | `seam_test.py` | The seam between two songs of the player | 7 | no song list |
 | `offline_swap_test.py` | The whole way: real song blocks, Faceoff's decoder with the hook, the manager, the sound the game would get. Files, playlists, shares, teams, horns, silence | 17 | P, B |
 | `offline_player_test.py` | The music player on Linux in a private sound system, with a stand-in player | 16 | P, B, mpv, dbus-python, PyGObject, PipeWire |
 | `windows_player_test.py` | The music player on Windows, with a made-up Windows. **It says nothing about a real one** | 42 | `--work` |
 | `speakers_test.py` | Listening in the window. Run it with `private_sound.sh` | 1 | PipeWire, or Windows |
 | `package_test.py` | A finished package with a stand-in game | 3 | the package |
-| `window_test.py` | The window with a running manager; song browser; older settings | 23 | P, B |
+| `window_test.py` | The window with a running manager; song browser; older settings; team list; the big buttons | 40 | P, B |
 
 - **P** = `music_swap_tests`, a program from the older addition to Faceoff: `--program`. **It is not public**, so the last three tests cannot be run with this repository alone.
 - **B** = blocks of single songs from your own game: `--menu`, `--goal`, `--stop`, `--intro`, `--horn`. Keep them private. `proofs/extract_blocks.py` makes them, but it needs readers for the game's files that are not in this repository.

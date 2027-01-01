@@ -14,8 +14,9 @@ def has_ffmpeg():
     return shutil.which("ffmpeg") is not None
 
 
-def find_tracks(source):
-    """A file, a folder (with everything in it) or a playlist file -> list of paths."""
+def find_tracks(source, lost=None):
+    """A file, a folder (with everything in it) or a playlist file -> list of paths. lost: gets the lines of a playlist that cannot be used."""
+    lost = [] if lost is None else lost
     source = os.path.abspath(os.path.expanduser(source))
     if os.path.isdir(source):
         return sorted(os.path.join(d, f) for d, _, names in os.walk(source) for f in names if os.path.splitext(f)[1].lower() in AUDIO)
@@ -36,7 +37,7 @@ def find_tracks(source):
         if not line or line.startswith("#"):
             continue
         if re.match(r"[a-z][a-z0-9+.-]+://", line, re.I):
-            print("not supported yet, left out:", line.split("?")[0])
+            lost.append(line.split("?")[0]); print("not supported yet, left out:", lost[-1])
             continue
         if os.sep == "/":
             line = line.replace("\\", "/")
@@ -44,7 +45,7 @@ def find_tracks(source):
         if os.path.isfile(path):
             out.append(path)
         else:
-            print("file not found, left out:", path)
+            lost.append(path); print("file not found, left out:", path)
     return out
 
 

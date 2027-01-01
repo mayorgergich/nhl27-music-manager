@@ -20,12 +20,12 @@ import argparse, array, json, math, operator, os, re, shlex, socket, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import faceoff, game_songs, player
 
-VERSION = "0.1.0"
-from events import ALONE, ARENA, GO_ON, LABELS, MENUS, TRIGGERS, keys_of, label, team_name
+VERSION = "0.2.0"
+from events import ALONE, ARENA, GO_ON, LABELS, MENUS, NAMES, TRIGGERS, keys_of, label, team_name
 from sources import GameDeck, Deck, FRAME, Library, RATE, find_tracks, has_ffmpeg
 
 MAGIC, PROTOCOL = b"NHLMUSIC", 1
-START, NEED, END = 1, 2, 3
+START, NEED, END, FACTS = 1, 2, 3, 4
 TABLE, RULES, CUE, SOUND, REPLACE, POPUP = 1, 2, 3, 4, 5, 6
 OWN, SILENT = 1, 2
 CUE_FRAMES = 2 * RATE
@@ -38,6 +38,8 @@ AHEAD = 3 * RATE // 4                # the game asks for more when less than thi
 PAUSE = 1.5                         # seconds without a request: the game has paused the song
 BACKGROUND = ("stoppage", "intermission")   # runs on below penalty, hype and goal songs and the TV highlights: waits while one of those has the player
 OPENING = ("broadcast", "team-intro", "stoppage", "intermission", "hype")      # one song of the player from the beginning of a match until the puck is dropped
+NO_MATCH = 17                   # kind of game in the menus. The teams are then those of a picture behind the menu
+OWN_MAN = 45.0                      # seconds: who has had the same man for so long plays as one man
 ALONE_FOR = 30.0                    # seconds: after the introduction the game can be without a song for up to ten
 LEFT_GAP, LEFT_END = 2.0, 1.5       # seconds: a match that was left has its next whistle song by then; without a menu song for so long it is heard again
 DIP, DIP_IN, DIP_OUT = .35, .15, .8      # the music while a horn sounds; seconds down and up again
@@ -130,7 +132,7 @@ class Event:
 
     def set_volume(self, conf):
         self.conf, self.volume = conf, round(max(.1, min(1.5, float(conf.get("volume", 1.0)))), 2)
-        self.gain = round(self.volume * (ARENA_GAIN if self.base in ARENA else 1), 3)
+        self.gain = round(self.volume * (ARENA_GAIN if self.base in (*ARENA, "my-goal") else 1), 3)
 
     def decide(self):
         """Is the next song one of ours? Spread evenly: 0.25 = game, game, game, own."""
@@ -204,6 +206,7 @@ class Manager:
         self.horns = self.conf.setdefault("horns", {})      # place of a game horn -> team. Learned: the horn in the introduction comes just before the team's intro
         self.reading = None                     # how much of the game's folder is read, 0 to 1, while the song list is made
         self.load_songs()
+        self.no_facts()
         self.goal = 0                           # until when a goal song can come
         self.swap, self.swapped = {}, set()     # songs that are switched off -> what plays instead; those of them where it does so now
         state = self.at(self.conf.get("state", "state")); os.makedirs(state, exist_ok=True)
@@ -222,6 +225,7 @@ class Manager:
         self.playing, self.shown = None, 0      # for the window: (event, title, own), and the voice it is about
         self.problems, self.missing = {}, []    # event -> what is wrong with its source; programs that the settings need and that are not there
         self.found, self.error, self.applying = {}, "", threading.Lock()
+        self.left_out = {}                      # playlist file -> its lines that cannot be used
         self.faceoff = faceoff.Faceoff(self)    # brings the patch file into the game
 
     def at(self, path):
@@ -237,7 +241,7 @@ class Manager:
             info = {}
         songs, self.root = info.get("songs", []), info.get("root", "")         # root: the player's copy of the game
         now = game_songs.game_version(self.root) if self.root else ""
-        self.list_problem = "Song list missing" if not songs else "Game folder not found" if not os.path.isdir(self.root) else game_songs.UPDATED if now and now != info.get("game") else ""
+        self.list_problem = "Song list missing" if not songs else "Game folder not found" if not os.path.isdir(self.root) else game_songs.UPDATED if now and (now != info.get("game") or info.get("version", 0) < game_songs.VERSION) else ""
         self.keys = {s["id"]: keys_of(s["places"]) for s in songs}
         # Goal songs that are menu songs too count as goals only right after a goal horn.
         self.also = {s["id"]: k for s in songs if self.keys[s["id"]][-1:] == ["goal-home"] and (k := keys_of([p for p in s["places"] if "music_fb/fe/" in p]))}
@@ -247,6 +251,9 @@ class Manager:
         for k in [k for k in self.horns if k.isdigit()]:        # in older versions this was the number of the song, and another list can have other numbers
             if int(k) in self.places:
                 self.horns[self.places[int(k)]] = self.horns.pop(k)
+        self.teams = info.get("teams", [])      # of all leagues: {id, key, name, league}
+        self.team_keys = {t["id"]: t["key"] for t in self.teams}
+        NAMES.clear(); NAMES.update({t["key"]: t["name"] for t in self.teams if t["key"].isdigit()})
         self.songs = songs                      # last: the window looks at any time, and takes all the rest when this is new
 
     def read_game(self, folder):
@@ -288,7 +295,9 @@ class Manager:
     def scan(self):
         """Look for the files of all events. Not under the lock: a slow disk must not hold up the sound."""
         paths = {c["path"] for c in self.conf["events"].values() if c.get("path") and c.get("source") in ("song", "list")}
-        self.found = {p: find_tracks(self.at(p)) for p in paths}
+        lost = {p: [] for p in paths}
+        self.found = {p: find_tracks(self.at(p), lost[p]) for p in paths}
+        self.left_out = lost
         self.library.measure([t for tracks in self.found.values() for t in tracks])
 
     def apply(self, player=None, events=None, off=None):
@@ -399,15 +408,18 @@ class Manager:
 
     def link(self):
         """Which event decides about each game song: the team's setting first, then the one for all teams."""
-        conf, self.by_song = self.conf["events"], {}
+        conf, self.by_song, known = self.conf["events"], {}, self.home_team()
         self.swap = {s: self.events[k[-1] + "!"] for s in self.gone if (k := self.keys_now(s))}
         for s in self.keys:
             keys = self.keys_now(s)
             if not keys:
                 continue
-            home = self.horns.get(self.places[s], self.home) if keys[-1] == "goal-horn" else self.home
+            home = self.horns.get(self.places[s], self.home) if keys[-1] == "goal-horn" and not known else self.home
             here = [f"{keys[-1]}:{home}"] if home and keys[-1] in ARENA else []
-            for k in (keys[:-1] + here if keys[-1] == "team-intro" else here + keys[:-1]) + [keys[-1]]:
+            if self.mine and keys[-1] in ("goal-home", "goal-away") and "my-goal" in self.events:
+                self.by_song[s] = self.events["my-goal"]
+                continue
+            for k in (keys[:-1] + here if keys[-1] == "team-intro" and not known else here + keys[:-1]) + [keys[-1]]:
                 if ":" in k and conf.get(k, {}).get("source") == "game":
                     break                       # this team keeps the game's own
                 if k in self.events:
@@ -428,6 +440,11 @@ class Manager:
             return True
         return self.home is None and event in OWN_SONGS and sum(k.split(":")[0] in OWN_SONGS for k in self.events if ":" in k) <= 8
 
+    def home_team(self):
+        """The home team as the game says it. None: no match, or a team or game it is not known for. Then the songs tell, for the clubs that have their own."""
+        f = self.facts
+        return self.team_keys.get(f["teams"][0]) if f and (f["type"] != NO_MATCH or self.match) else None
+
     def set_home(self, team):
         if team != self.home:
             self.home = team
@@ -436,6 +453,7 @@ class Manager:
 
     def in_game(self, key):
         """The game's own songs of an event. A team without songs of its own for it: those of all teams."""
+        key = "goal-home" if key == "my-goal" else key
         songs = [s for s in self.songs if key in self.keys[s["id"]]]
         return songs or (self.in_game(key.split(":")[0]) if ":" in key else [])
 
@@ -455,7 +473,7 @@ class Manager:
                 self.numbers[s["id"]] = self.numbers[line] = self.numbers.get(line, 0) + 1
         keys = self.keys[song["id"]] or ["?"]
         teams = [team_name(k.split(":")[1]) for k in keys[:-1]]
-        what = "Organ" if "organ" in name else re.sub("(song|scene|highlight|moment)s$", r"\1", LABELS.get(keys[-1], "Song"))
+        what = "Organ" if "organ" in name else re.sub("(song|scene|highlight|moment|[Ww]histle)s$", r"\1", LABELS.get(keys[-1], "Song"))
         return " / ".join(teams) if len(self.in_game(keys[0])) == 1 and teams else f"{' / '.join(teams) or what} {self.numbers[song['id']]}"
 
     def count(self, key):
@@ -767,12 +785,17 @@ class Manager:
                     self.link()
             elif from_cue and time.monotonic() < self.dip[2]:       # it began with sound that was laid ready before the horn
                 self.send_again()
+            known = self.home_team()
             if len(teams) == 1:
                 team = teams.pop()
                 if keys[-1] == "team-intro" and time.monotonic() - self.horn[1] < 3 and self.horns.get(self.horn[0]) != team:
                     self.horns[self.horn[0]] = team
                     self.save()
-                self.set_home(team)
+                if known and known != team and keys[-1] == "team-intro":
+                    self.event(event="other-intro", team=team, home=known)
+                self.set_home(known or team)
+            elif known:
+                self.set_home(known)
             elif keys[-1] in MENUS or (keys[-1] == "team-intro" and not teams):       # the intro of clubs without one of their own
                 self.set_home(None)
 
@@ -913,6 +936,34 @@ class Manager:
         self.give(voice, v)
         self.send_popup()
 
+    def no_facts(self):
+        self.facts, self.man, self.mine = {}, (-1, 0), False        # the match as the game sees it; the man the player has, and since when; whether that one scored last
+
+    def own_goal(self, old):
+        """Did the player's own man score? In Be a Pro the player has the same man all the time. Elsewhere it changes with every pass, and nobody is their own."""
+        f = self.facts
+        if f["user"] >= 0 and f["user"] != self.man[0]:
+            self.man = f["user"], time.monotonic()
+        pro = f["locked"] if f["locked"] >= 0 else self.man[0] if time.monotonic() - self.man[1] > OWN_MAN else -1         # Be a Pro says it itself: the man the player is locked to
+        if f["scorer"] == old.get("scorer") and f["score"] == old.get("score"):
+            return self.mine and f["scorer"] >= 0
+        return 0 <= f["scorer"] == pro
+
+    def on_facts(self, v):
+        """The match as the game sees it: hook/music.c says what is where."""
+        old, before = self.facts, self.home_team()
+        n = [x - (1 << 32) if x >> 31 else x for x in v[:24]]; raw = struct.pack("<56I", *v[24:])
+        words = [raw[32 * i:32 * i + 32] for i in range(7)]; text = [w.split(b"\0")[0].decode("utf-8", "replace") for w in words]
+        self.facts = dict(type=n[0], started=n[1], review=n[2], scorer=n[3], teams=n[4:6], score=n[6:8], last_scorers=n[8:10], arena=n[10], arena_audio=n[11], user=n[12], locked=n[13],
+                          scorer_id=n[14], scorer_team=n[15], scorer_number=n[16], user_id=n[17], user_number=n[18], short=text[:2], names=text[2:4], arena_name=text[4], scorer_name=text[5], user_name=text[6])
+        mine, self.mine = self.mine, self.own_goal(old)
+        self.event(event="facts", **self.facts, mine=self.mine, sizes=n[19:24], raw=[w.hex() for w in words])
+        home = self.home_team()
+        if home and home != self.home or before and not home:       # another arena, or the match is over
+            self.set_home(home)                 # links too
+        elif mine != self.mine:
+            self.link()
+
     def on_end(self, voice, blocks, played, missing, ms):
         v = self.voices.pop(voice, None)
         if voice in self.menu_songs:
@@ -983,7 +1034,7 @@ class Manager:
         print("the game is connected", flush=True)
         with self.lock:
             self.conn, self.voices, self.last_rules, self.popup, self.popup_last, self.home, self.match, self.opening = conn, {}, None, None, None, None, False, False
-            self.no_match_left()
+            self.no_match_left(); self.no_facts()
             self.dip = 0, 0, 0
             self.send_table()
             self.build()
@@ -999,6 +1050,8 @@ class Manager:
                     self.on_need(*values[:2])
                 elif kind == END:
                     self.on_end(*values[:5])
+                elif kind == FACTS and len(values) == 80:
+                    self.on_facts(values)
 
     def reset(self):
         """The game is gone, and with it everything that was laid ready."""

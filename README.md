@@ -7,7 +7,7 @@ The game still decides when music starts and stops. The Music Manager only chang
 
 ![The window: one line for each moment in the game](docs/images/window.png)
 
-**Version 0.1.0 is a test version.**
+**Version 0.2.0 is a test version.**
 
 | | Linux | Windows |
 |---|---|---|
@@ -15,8 +15,11 @@ The game still decides when music starts and stops. The Music Manager only chang
 | Your own goal horn | Works in the game | Not tried yet |
 | Starting the game from the window | Works in the game (1) | Tried with Faceoff's app under Wine, without the game |
 | Your own songs, folders and playlists, settings for one team, switching songs off | Passes its tests, not yet tried in the game | Not tried yet |
+| **New in 0.2.0:** the teams of all leagues, a goal song for your Be a Pro player | Passes its tests, not yet tried in the game (2) | Not tried yet |
 
 (1) Tried with a Linux build made from Faceoff's own source. The ready-made Linux package of Faceoff has not been tried yet.
+
+(2) In a real match the game did tell both teams and who scored. Nobody has heard the songs that depend on it yet.
 
 If you try something that is not confirmed here, please [tell us how it went](#tell-us-how-it-went).
 
@@ -35,10 +38,10 @@ If a program is missing, the window names it.
 
 Get it from the [releases page](https://github.com/mayorgergich/nhl27-music-manager/releases). You do not need Python.
 
-**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.1.0-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
+**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.2.0-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
 The program is not signed, so Windows may ask before it starts: **More info**, then **Run anyway**.
 
-**Linux (64-bit):** download `NHL27-Music-Manager-0.1.0-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
+**Linux (64-bit):** download `NHL27-Music-Manager-0.2.0-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
 
 You can also [start it from the source](docs/DEVELOPING.md#starting-it).
 
@@ -49,7 +52,7 @@ You can also [start it from the source](docs/DEVELOPING.md#starting-it).
    ![The first start](docs/images/first.png)
 
    The Music Manager makes a list of the game's songs. That takes a few seconds. It only reads, and changes nothing in the game.
-2. **Choose what you want on each line.** At first every line plays the game's own music. A good start: set *Menu songs*, *Menu theme* and *Stoppage* (the whistles) to "Music player".
+2. **Choose what you want on each line.** At first every line plays the game's own music. A good start: click on **My player everywhere**.
 3. Using a player? Open it and start a song now.
 4. **Start the game:**
    - **Linux:** click on **Start NHL 27**. The first time it asks for the Faceoff folder, the one with `kyty_emulator` in it.
@@ -58,20 +61,21 @@ You can also [start it from the source](docs/DEVELOPING.md#starting-it).
 
 Next time you only need steps 3 and 4. Changes are saved by themselves, and they also count in a game that is running.
 
-**Playing online (Windows)?** Take the tick off **Own music** before you start the game. Faceoff takes only one patch file for each start, so own music and its online play do not work together.
+**Playing online (Windows)?** Turn **Own music** off before you start the game. Faceoff takes only one patch file for each start, so own music and its online play do not work together.
 
 ## What you can choose
 
 | Choice | What you hear |
 |---|---|
 | Music player | whatever your music player or browser plays, with a new song at each whistle |
-| Song, Audio file | one file of yours, with a start time if you like |
-| Playlist, Folder | a folder or a playlist file (m3u, m3u8, pls) |
+| File | one file of yours, with a start time if you like |
+| Folder | a folder or a playlist file (m3u, m3u8, pls) |
 | Silence | nothing |
 | Game music, Game sound | the game's own |
 
 - **Goals, horns and other short moments** take files, not the player: a player cannot start at the exact moment.
-- **Pick a team** at the top left to give its home arena a goal song, a horn and whistles of its own.
+- **Pick a team** on the left, from any league in the game, to give its home arena a goal song, a horn and whistles of its own.
+- **My pro's goal** is the song for the goals of your own player in Be a Pro.
 - **Click on the number of songs** in a line to listen to the game's songs and switch single ones off.
 
 The [guide](docs/GUIDE.md) explains every line and button, and has a few recipes.
@@ -87,7 +91,7 @@ The [guide](docs/GUIDE.md) explains every line and button, and has a few recipes
 | "Faceoff not found" | The Faceoff folder was moved. Click on the start button and choose it again |
 | "Faceoff has no build yet" | Open Faceoff once by itself and let it download its emulator |
 | "Faceoff loads another patch file" | You have another `--game-patch` in Faceoff's settings. Only one can be used at a time |
-| "This version of NHL 27 is not supported yet" | Take the tick off **Own music**, then the game starts with its own music. Look for a newer Music Manager |
+| "This version of NHL 27 is not supported yet" | Turn **Own music** off, then the game starts with its own music. Look for a newer Music Manager |
 | "FFmpeg is missing", or another program | Install it and open the Music Manager again. On Windows, sign out and in again if it is still missing |
 | "Waiting for the game", but the game runs | Close the game. Check that **Own music** has its tick, and start the game as in step 4, with the Music Manager open |
 | "The game stopped with code ..." (Linux) | Look at the end of `play_log.txt` in the Faceoff folder |

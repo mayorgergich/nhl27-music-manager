@@ -19,6 +19,17 @@ CHECK = re.compile(rb"\x8b\x43\x54\x85\xc0\x7e.\x3b\x43\x68\x0f\x85", re.S)
 SHOW = re.compile(rb"\x8b\x73\x54\x48\x8b\x53\x58\x48\x8b\x4b\x60\x48\x89\xdf(\xe8....)\x8b\x43\x54\x89\x43\x68\xe9", re.S)
 
 
+# The facts of the match: the tables that the game names itself, and the entries we read; the order is that in hook/music.c.
+TABLES = ["Arena", "Game", "Team", "User", "Player"]
+FACTS = ["Arena_Id", "Arena_AudioArenaId", "Arena_FullName", "Game_GameType", "Game_IsGameStarted", "Game_IsGoalReview", "Game_LastScorerPlayerIndex",
+         "Team_Id", "Team_AbbrName", "Team_FullName", "Team_Score", "Team_LastGoalPlayerIndex", "User_PlayerIndex", "User_ControllerLockPlayerIndex",
+         "Player_Id", "Player_TeamIndex", "Player_JerseyNum", "Player_FirstName", "Player_LastName"]
+NAMED = re.compile(rb"\x48\x8d[\x35\x3d](....)", re.S)                          # a name is taken from the program
+KEPT = re.compile(rb"\x48\x89\x05(....)", re.S)                                 # a table is written down
+ENTRY = re.compile(rb"\x48\xc7(?:[\x80-\x83\x85-\x87](....)|[\x40-\x43\x45-\x47](.))\0\0\0\0", re.S)     # an entry begins with an empty number
+TICK = re.compile(rb"(\xe8....)\x48\x85\xc0\x74.\x48\x8d\x35(....)\x48\x89\xc7\xe8....\x48\x85\xc0\x74.\x48\x89\xc3\xe8", re.S)
+
+
 class PatchError(Exception):
     """Said to the player as it is."""
 
@@ -60,6 +71,12 @@ class Program:
                 return place + address - start
         raise PatchError("eboot.bin cannot be read")
 
+    def address(self, place):
+        for start, size, at in self.parts:
+            if at <= place < at + size:
+                return start + place - at
+        raise PatchError("eboot.bin cannot be read")
+
     def text(self, address):
         a = self.at(address)
         return self.m[a:self.m.find(b"\0", a)].decode("latin1")
@@ -80,6 +97,51 @@ class Program:
             if info & 0xFFFFFFFF == 7:
                 out[self.text(texts + struct.unpack_from("<I", self.m, symbols + 24 * (info >> 32))[0]).split("#")[0]] = slot
         return out
+
+
+def facts(p, view, start):
+    """Where the facts of the match are, or None: (addresses of the tables, places of the entries, the call that is made every frame)."""
+    names = {}
+    for name in ["NHL::GameData::" + t for t in TABLES] + FACTS + ["Magma_MusicContext"]:
+        word = b"\0" + name.encode() + b"\0"; at = p.m.find(word)
+        if at < 0 or p.m.find(word, at + 1) >= 0:
+            return None
+        names[p.address(at + 1)] = name
+    used = {}
+    for hit in NAMED.finditer(view):
+        name = names.get(start + hit.end() + struct.unpack("<i", hit[1])[0])
+        if name:
+            used.setdefault(name, []).append(hit.start())
+    ticks = [h for h in TICK.finditer(view) if names.get(start + h.end(2) + struct.unpack("<i", h[2])[0]) == "Magma_MusicContext"]
+    if len(ticks) != 1:
+        return None
+    tables, entries, near = [], [], []
+    for t in TABLES:
+        # The name goes to the search. The table before it is written down first, so its own place is the next one after the call.
+        # Other parts of the game keep the same tables for themselves; the set of the sound is the one next to the music's code.
+        found = []
+        for at in used.get("NHL::GameData::" + t, []):
+            code = bytes(view[at:at + 0x140]); call = code.find(b"\xe8"); kept = KEPT.search(code, call + 5)
+            if call >= 0 and kept:
+                found.append((abs(at - ticks[0].start()), at, start + at + kept.end() + struct.unpack("<i", kept[1])[0]))
+        if not found:
+            return None
+        near.append(min(found)[1]); tables.append(min(found)[2])
+    if max(near) - min(near) > 0x4000 or max(tables) - min(tables) > 0x400 or len(set(tables)) != len(tables):
+        return None
+    for name in FACTS:
+        found = set()
+        for at in used.get(name, []):
+            code = bytes(view[at:at + 0x180]); hit = ENTRY.search(code)
+            if hit:
+                place = struct.unpack("<i", hit[1])[0] if hit[1] else hit[2][0]
+                if place > 0 and place % 0x30 == 0x10:
+                    found.add(place + 8)
+        if len(found) != 1:
+            return None
+        entries += found
+    call = ticks[0][1]; at = start + ticks[0].start()
+    return dict(tables=tables, entries=entries, tick=(at, bytes(call)), original=at + 5 + struct.unpack_from("<i", call, 1)[0])
 
 
 def places(path):
@@ -108,7 +170,7 @@ def look(path):
         if len(check) == len(show) == 1 and 0 < show[0].start() - check[0].start() < 0x4000:
             a, b = check[0].start(), show[0].start(1); call = bytes(view[b:b + 5])
             popup = dict(check=(start + a, bytes(view[a:a + 5])), show=(start + b, call), original=start + b + 5 + struct.unpack_from("<i", call, 1)[0])
-        return dict(slots=slots, jumps=[jumps[s][0] for s in slots[:len(CALLS)]], popup=popup)
+        return dict(slots=slots, jumps=[jumps[s][0] for s in slots[:len(CALLS)]], popup=popup, facts=facts(p, view, start))
     finally:
         view.release(); p.m.close()
 
@@ -148,6 +210,10 @@ def make(root, port):
     if found["popup"]:
         struct.pack_into("<Q", code, symbols["popup_original"], GAME + found["popup"]["original"])
         memory += [branch(*found["popup"]["check"], "popup_check", 0xE8), branch(*found["popup"]["show"], "popup_show", 0xE8)]
+    if found["facts"]:
+        f = found["facts"]; struct.pack_into("<5Q", code, symbols["fact_tables"], *(GAME + t for t in f["tables"]))
+        struct.pack_into(f"<{len(FACTS)}I", code, symbols["fact_at"], *f["entries"]); struct.pack_into("<Q", code, symbols["tick_original"], GAME + f["original"])
+        memory.append(branch(*f["tick"], "facts_tick", 0xE8))
     for i in range(0, len(code), 1024):
         memory.append(dict(offset="%x" % (cave + i), off="00" * len(code[i:i + 1024]), on=code[i:i + 1024].hex()))
     for i in range((len(code) + PAGE - 1) // PAGE * PAGE, ours["memory"], PAGE):      # empty memory for the sound: a byte in every page of it

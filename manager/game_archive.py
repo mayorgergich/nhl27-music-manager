@@ -2,6 +2,7 @@
 The folder has `Data` and, when the game was updated, `Patch`; each has a `layout.toc`, tables (*.toc) and archives (cas_NN.cas). What the patch has wins.
 Older data files (lists, texts) lie in archive chunks that one file list names: `Game.read(name)`."""
 import array, os, struct, sys, uuid, zlib
+from xml.etree import ElementTree
 
 SIGNED, SIGNATURE = b"\x00\xd1\xce\x01", 0x22C          # a table can have a signature in front
 LAYERS = ("Data", "Patch")
@@ -244,6 +245,25 @@ class Game:
 
     def __exit__(self, *_):
         self.close()
+
+
+def rows(data, meta, table, fields):
+    """[{field: value}] of a table in the game's database. `meta` is the file that gives the tables and fields their names. Texts and numbers from 0 on."""
+    found = next((t for t in ElementTree.fromstring(meta).iter("table") if t.get("name") == table), None)
+    if data[:2] != b"DB" or found is None:
+        raise GameError("This version of the game has a database that is not known yet.")
+    codes = {f.get("shortname").encode(): f.get("name") for f in found.iter("field") if f.get("name") in fields}
+    tables = struct.unpack_from("<I", data, 16)[0]
+    at = next(o for n, o in struct.iter_unpack("<4sI", data[24:24 + 8 * tables]) if n == found.get("shortname").encode()) + 28 + 8 * tables
+    wide, most, count, n = struct.unpack_from("<4xI8xHH4xB", data, at)
+    parts = [(codes[c], kind, bit, bits) for kind, bit, c, bits in struct.iter_unpack("<II4sI", data[at + 36:at + 36 + 16 * n]) if c in codes]
+    if {p[0] for p in parts} != set(fields):
+        raise GameError("This version of the game has a database that is not known yet.")
+    out = []
+    for i in range(count):
+        r = data[(p := at + 36 + 16 * n + i * wide):p + wide]; number = int.from_bytes(r, "little")
+        out.append({name: r[bit // 8:(bit + bits) // 8].split(b"\0")[0].decode("utf-8", "replace") if kind == 0 else number >> bit & (1 << bits) - 1 for name, kind, bit, bits in parts})
+    return out
 
 
 def texts(data, wanted):

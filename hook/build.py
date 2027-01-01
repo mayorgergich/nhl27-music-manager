@@ -9,7 +9,7 @@ SCRIPT = """SECTIONS { . = %#x; .text : { *(.text*) *(.rodata*) } .data : ALIGN(
 /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) } }""" % (CAVE, PAGE)
 FLAGS = ("--target=x86_64-unknown-linux-gnu -Os -ffreestanding -mno-red-zone -fno-builtin -fno-stack-protector -fcf-protection=none -fPIE -fvisibility=hidden "
          "-mno-avx -fno-asynchronous-unwind-tables -fno-strict-aliasing -Wall -Werror -Wno-incompatible-library-redeclaration").split()
-USED = ("w_initialize", "w_create", "w_destroy", "w_decode", "w_job_init", "popup_check", "popup_show", "game_imports", "popup_original", "music_port")
+USED = ("w_initialize", "w_create", "w_destroy", "w_decode", "w_job_init", "popup_check", "popup_show", "facts_tick", "fact_tables", "fact_at", "tick_original", "game_imports", "popup_original", "music_port")
 
 
 def run(*c):

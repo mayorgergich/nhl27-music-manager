@@ -9,6 +9,17 @@ How it was made: the code and the tests were read, all offline tests were run ag
 game, and so are the player's own goal horn, the song pop-up and the start button. Most of what uses files of your own passes its tests but was not confirmed in the game.
 On Windows nothing was tried on a real PC, and the music player there is experimental.
 
+## Since this review: version 0.2.0
+
+| New | Test | State |
+|---|---|---|
+| The window: teams on the left, the moments of a game on the right; "My player everywhere", listening to your own files | `window_test` | **Confirmed**: opened and used, and a match played with it |
+| The game tells teams, arena, score and scorer | `facts_test`, `patch_test` | Log of one Be a Pro match with teams from two European leagues |
+| The teams of all leagues, and a team's settings in its home arena | `teams_test`, `window_test` | Offline. That the first of the two teams is the home team is seen with one goal only |
+| A goal song for your own Be a Pro player (C2 below) | `my_goal_test` | Offline |
+
+B9 is fixed: the line beside the team's name says "In the home arena". The rest of this page is about 0.1.0.
+
 ## Tests
 
 All offline tests were run again for this review, 188 checks:

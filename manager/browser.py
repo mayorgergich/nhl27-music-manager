@@ -125,7 +125,7 @@ class Songs(QDialog):
     def dim(self, i):
         on = i.checkState(1) == Qt.Checked
         for col in (1, 2, 3):
-            i.setForeground(col, QColor("#6b7685" if not on else "#e6ebf2" if col == 1 else "#8d99a8"))
+            i.setForeground(col, QColor("#7f92a6" if not on else "#eef4fa" if col == 1 else "#a9bacb"))
 
     def changed(self, i, col):
         if self.filling or col != 1:
@@ -148,7 +148,7 @@ class Songs(QDialog):
     def done_changing(self):
         self.show_count()
         for row in self.win.rows.values():
-            row.show()
+            row.draw()
         self.win.later.start()
 
     def show_count(self):

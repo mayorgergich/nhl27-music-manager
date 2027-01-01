@@ -23,7 +23,7 @@ def song(folder, name, seconds, title=""):
 
 
 for event, _, _, folders, _ in EVENTS:
-    for n in range(COUNTS[event]):
+    for n in range(COUNTS.get(event, 0)):
         title = "" if n % 5 == 4 or event == "goal-horn" else f"{FIRST[n % 8]} {SECOND[n // 8 % 5]} - {BANDS[n * 7 % 4]}"
         song(folders[0], f"made_up#{n}", 25 + n * 37 % 60, title)
 for team in TEAMS:
@@ -33,7 +33,10 @@ work = tempfile.mkdtemp(); os.chdir(work); os.makedirs("Whistles")
 for name in ("Whistles/First Shift.mp3", "Whistles/Long Change.mp3", "Whistles/Power Play.mp3", "My goal horn.wav", "My goal song.mp3"):
     open(name, "w").close()
 os.makedirs("Faceoff"); [open("Faceoff/" + name, "w").close() for name in ("kyty_emulator", "nhl27.env")]       # as in Faceoff's folder on Linux; nothing is started
-json.dump(dict(songs=songs, root=work), open("songs.json", "w")); json.dump(dict(songs="none.json", volumes=2), open("first.json", "w"))
+teams = [dict(id=n, key=t, name=t, league="NHL") for n, t in enumerate(sorted(TEAMS, key=window.team_name))]
+for league, many in (("PWHL", 12), ("AHL", 32), ("ECHL", 30), ("SHL", 14), ("Liiga", 17), ("DEL", 14), ("OHL", 20)):         # closed in the picture, so their teams need no names
+    teams += [dict(id=len(teams) + n, key=str(len(teams) + n), name=f"Team {n + 1}", league=league) for n in range(many)]
+json.dump(dict(songs=songs, teams=teams, root=work), open("songs.json", "w")); json.dump(dict(songs="none.json", volumes=2), open("first.json", "w"))
 MINE = {"source": "player"}
 events = {"menu": MINE, "menu-theme": MINE, "bap-menu": MINE, "team-intro": MINE, "stoppage": MINE, "hype": {**MINE, "share": .5}, "intermission": {"source": "list", "path": work + "/Whistles", "shuffle": True, "volume": .9}, "win": {"source": "song", "path": work + "/My goal song.mp3", "start": 42},
           "highlights": MINE, "organ": {"source": "silent"}, "goal-horn:vancouver": {"source": "song", "path": work + "/My goal horn.wav", "volume": 1.2}, "goal-home:vancouver": {"source": "song", "path": work + "/My goal song.mp3", "start": 42}, "loss:vancouver": {"source": "silent"}}
@@ -54,8 +57,8 @@ def save(widget, name, wide, high):
     widget.grab().save(os.path.join(OUT, name)); print(name)
 
 
-save(w, "window.png", 1150, 1240)
-w.show_team("vancouver"); save(w, "team.png", 1150, 720)
-w.show_team(""); save(w, "window.png", 1150, 1240); names = [s["places"][0] for s in m.in_game("stoppage")]; w.off |= {names[2], names[5], names[6]}; w.browse(w.rows["stoppage"]); save(w.browser, "songs.png", 720, 520)
-save(window.Window(music_manager.Manager("first.json")), "first.png", 1150, 326)
+w.rows["win"].open.click(); save(w, "window.png", 1240, 1400)
+w.show_team("vancouver"); save(w, "team.png", 1240, 900)
+names = [s["places"][0] for s in m.in_game("stoppage")]; w.off |= {names[2], names[5], names[6]}; w.browse(w.rows["stoppage:vancouver"]); save(w.browser, "songs.png", 720, 520)
+save(window.Window(music_manager.Manager("first.json")), "first.png", 1240, 480)
 os._exit(0)
