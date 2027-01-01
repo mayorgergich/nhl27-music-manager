@@ -25,6 +25,18 @@ TABLES = ["Arena", "Game", "Team", "User", "Player"]
 FACTS = ["Arena_Id", "Arena_AudioArenaId", "Arena_FullName", "Game_GameType", "Game_IsGameStarted", "Game_IsGoalReview", "Game_LastScorerPlayerIndex",
          "Team_Id", "Team_AbbrName", "Team_FullName", "Team_Score", "Team_LastGoalPlayerIndex", "User_PlayerIndex", "User_ControllerLockPlayerIndex",
          "Player_Id", "Player_TeamIndex", "Player_JerseyNum", "Player_FirstName", "Player_LastName"]
+# The moments of the match, also from those tables: (entry, row, does it run all the time?). The order is that of the message. One that is not found is left out.
+MOMENTS = [(n, 0, n in ("Game_Clock", "Presentation_AudioAnnouncerVoiceTimeRemainingMS")) for n in
+           ("Game_Clock", "Game_IsClockRunning", "Game_PeriodNumber", "Game_OTGame", "Game_SOGame", "Game_IsIntermission", "Game_IsGameOver", "Game_IsPeriodOver",
+            "Game_IsPenaltyShot", "Game_DelayedPenaltyCount", "Game_IcingStatus", "Game_IsPlayoffMode", "Game_PeriodCount", "Fight_IsFight",
+            "Audio_CurrentWhistleReason", "Audio_OffplayIsCinematic", "Presentation_NisId", "Presentation_NisState", "Presentation_MomentID", "Presentation_IsTitleCardShowing",
+            "Presentation_AudioAnnouncerVoiceIsBusy", "Presentation_AudioAnnouncerVoiceTimeRemainingMS", "Presentation_AudioCommentaryVoiceIsBusy")]
+MOMENTS += [(n, row, False) for n in ("Team_OnPowerPlay", "Team_GoaliePulled", "Team_Strength", "Team_TimeOuts", "Team_ConsecutiveGoals") for row in (0, 1)]
+ANCHORS = ["Fight_InstigatorPlayerIndex"]                                       # only to tell where the table's code is
+PLACES = 48                                                                     # room for them in hook/music.c
+ASKED = bytes.fromhex("554889e54157415641545348" "83ec104c8b35")                # a function that looks a table up every time: it begins like this, and the name follows
+EVENT = re.compile(rb"\x8b\x05....\x85\xc0\x75\x0f\xb8(....)\xc7\x05....\1(\x55\x48\x89\xe5\x53\x50)\x39\xc6\x75\x0e\xe8", re.S)      # the function that gets the events of the match for the music
+LOADER = bytes.fromhex("554889e54157415641554154534881ec"), bytes.fromhex("4989d7")      # the function that looks the tables up when a match is loaded; the list of them is its third argument
 NAMED = re.compile(rb"\x48\x8d[\x35\x3d](....)", re.S)                          # a name is taken from the program
 KEPT = re.compile(rb"\x48\x89\x05(....)", re.S)                                 # a table is written down
 ENTRY = re.compile(rb"\x48\xc7(?:[\x80-\x83\x85-\x87](....)|[\x40-\x43\x45-\x47](.))\0\0\0\0", re.S)     # an entry begins with an empty number
@@ -145,6 +157,61 @@ def facts(p, view, start):
     return dict(tables=tables, entries=entries, tick=(at, bytes(call)), original=at + 5 + struct.unpack_from("<i", call, 1)[0])
 
 
+def moments(p, view, start, tick):
+    """The tables and entries of MOMENTS: (addresses, which of them are functions, [(entry, table, row, quiet)]). None: not one was found."""
+    def all_of(name):
+        word, at, out = b"\0" + name.encode() + b"\0", -1, []
+        while (at := p.m.find(word, at + 1)) >= 0:
+            out.append(p.address(at + 1))
+        return out
+    groups = list(dict.fromkeys(n.split("_")[0] for n, *_ in MOMENTS))
+    names, used = {}, {}
+    for name in ["NHL::GameData::" + g for g in groups] + [n for n, *_ in MOMENTS] + ANCHORS:
+        for address in all_of(name):
+            names[address] = name
+    for hit in NAMED.finditer(view):
+        name = names.get(start + hit.end() + struct.unpack("<i", hit[1])[0])
+        if name:
+            used.setdefault(name, []).append(hit.start())
+    tables, asked = {}, 0
+    for i, g in enumerate(groups):
+        found = []
+        for at in used.get("NHL::GameData::" + g, []):
+            code = bytes(view[at:at + 0x140]); call = code.find(b"\xe8"); kept = KEPT.search(code, call + 5); begin = at - len(ASKED) - 4
+            if bytes(view[begin:begin + len(ASKED)]) == ASKED:
+                found.append((abs(at - tick), True, start + begin))
+            elif call >= 0 and kept:
+                found.append((abs(at - tick), False, start + at + kept.end() + struct.unpack("<i", kept[1])[0]))
+        if found and min(found)[0] < 0x10000:       # the sound's own set of the tables is next to the music's code
+            tables[g] = min(found)[2]; asked |= min(found)[1] << i
+    first = min((at for at in (h for g in groups for h in used.get("NHL::GameData::" + g, [])) if abs(at - tick) < 0x10000), default=0)
+    at = bytes(view[max(0, first - 0x1000):first]).rfind(LOADER[0]); loader = max(0, first - 0x1000) + at
+    if at < 0 or LOADER[1] not in bytes(view[loader:loader + 0x30]):
+        for i, g in enumerate(groups):
+            if asked >> i & 1:
+                del tables[g]
+        asked = 0
+    entries = {}
+    for name in dict.fromkeys([n for n, *_ in MOMENTS] + ANCHORS):
+        hits = []
+        for at in used.get(name, []):
+            hit = ENTRY.search(bytes(view[at:at + 0x180]))
+            place = (struct.unpack("<i", hit[1])[0] if hit[1] else hit[2][0]) if hit else 0
+            if place > 0 and place % 0x30 == 0x10:
+                hits.append((at, place + 8))
+        entries[name] = hits
+    sure = {g: [h[0] for n, h in entries.items() if n.split("_")[0] == g and h and len({x[1] for x in h}) == 1] for g in groups}
+    out = []
+    for name, row, quiet in MOMENTS:
+        g = name.split("_")[0]; hits = entries[name]
+        if len({x[1] for x in hits}) > 1:           # a name that other tables have too: the one whose code lies among that of its table, as far on as its place says
+            hits = [h for h in hits if any(h[1] != a[1] and .7 < (h[0] - a[0]) / ((h[1] - a[1]) / 48 * 251) < 1.3 for a in sure[g])]
+        out.append((hits[0][1], groups.index(g), row, quiet) if g in tables and len({x[1] for x in hits}) == 1 else None)
+    near = [h for h in EVENT.finditer(view) if abs(h.start() - tick) < 0x200000]
+    event = (start + near[0].start(2), near[0][2]) if len(near) == 1 else None
+    return dict(tables=[tables.get(g, 0) for g in groups], asked=asked, entries=out, loader=(start + loader, LOADER[0][:6]) if asked else None, event=event) if any(out) or event else None
+
+
 def places(path):
     try:
         return look(path)
@@ -171,7 +238,8 @@ def look(path):
         if len(check) == len(show) == 1 and 0 < show[0].start() - check[0].start() < 0x4000:
             a, b = check[0].start(), show[0].start(1); call = bytes(view[b:b + 5])
             popup = dict(check=(start + a, bytes(view[a:a + 5])), show=(start + b, call), original=start + b + 5 + struct.unpack_from("<i", call, 1)[0])
-        return dict(slots=slots, jumps=[jumps[s][0] for s in slots[:len(CALLS)]], popup=popup, facts=facts(p, view, start))
+        f = facts(p, view, start)
+        return dict(slots=slots, jumps=[jumps[s][0] for s in slots[:len(CALLS)]], popup=popup, facts=f, moments=moments(p, view, start, f["tick"][0] - start) if f else None)
     finally:
         view.release(); p.m.close()
 
@@ -215,6 +283,14 @@ def make(root, port):
         f = found["facts"]; struct.pack_into("<5Q", code, symbols["fact_tables"], *(GAME + t for t in f["tables"]))
         struct.pack_into(f"<{len(FACTS)}I", code, symbols["fact_at"], *f["entries"]); struct.pack_into("<Q", code, symbols["tick_original"], GAME + f["original"])
         memory.append(branch(*f["tick"], "facts_tick", 0xE8))
+    x = found["moments"] or dict(tables=[], asked=0, entries=[], loader=None, event=None)
+    struct.pack_into("<8Q", code, symbols["moment_tables"], *(GAME + t if t else 0 for t in x["tables"]), *[0] * (8 - len(x["tables"]))); struct.pack_into("<I", code, symbols["moment_asked"], x["asked"])
+    if x["loader"]:
+        struct.pack_into("<Q", code, symbols["loader_rest"], GAME + x["loader"][0] + 6); memory.append(branch(*x["loader"], "loader_start", 0xE9))
+    if x["event"]:
+        struct.pack_into("<Q", code, symbols["event_rest"], GAME + x["event"][0] + 6); memory.append(branch(*x["event"], "event_start", 0xE9))
+    for i in range(PLACES):
+        struct.pack_into("<I4B", code, symbols["moment_at"] + 8 * i, *((*x["entries"][i], True) if i < len(x["entries"]) and x["entries"][i] else (0, 0, 0, 0, 0)))
     for i in range(0, len(code), 1024):
         memory.append(dict(offset="%x" % (cave + i), off="00" * len(code[i:i + 1024]), on=code[i:i + 1024].hex()))
     for i in range((len(code) + PAGE - 1) // PAGE * PAGE, ours["memory"], PAGE):      # empty memory for the sound: a byte in every page of it

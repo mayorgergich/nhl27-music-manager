@@ -11,6 +11,9 @@ CONFIG.json: {"port": 27127, "songs": "songs.json", "state": "state", "player": 
  source: player = the music player that is running; song = one file, from "start" seconds on, every time from there;
          list = a folder or playlist file (m3u, m3u8, pls); silent
  volume: 1 = the usual loudness, from 0.1 to 1.5. In the arena that is above the game's own music (ARENA_GAIN), with rounded peaks
+ fade_in, fade_out: seconds. The fade-out is over when the puck is dropped, or when the game's own song is. In the arena 1.5 when
+         nothing is said. Nothing is heard while the puck is in play, whatever it says
+ under_horn: how loud the music is while the horn sounds, 1 = as always, 0.7 when nothing is said
  share:  1 = always, 0.25 = every fourth song, the others are the game's own
  go_on:  player and list: the next time the song goes on where the game cut it (true in the menus), or a new song starts
          (everywhere else, so every whistle has its own song)
@@ -18,16 +21,18 @@ The game gets the music through a patch file (faceoff.py, game_patch.py), or thr
 The messages are described in docs/music-swap.md."""
 import argparse, array, json, math, operator, os, re, shlex, socket, struct, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import faceoff, ffmpeg, game_folder, game_songs, player
+import faceoff, ffmpeg, game_folder, game_patch, game_songs, player
 
-VERSION = "0.3.8"
-from events import ALONE, ARENA, GO_ON, LABELS, MENUS, NAMES, TRIGGERS, keys_of, label, team_name
+VERSION = "0.3.9"
+from events import ALONE, ARENA, GO_ON, LABELS, LINE_OF, MENUS, NAMES, TRIGGERS, keys_of, label, team_name
 from sources import GameDeck, Deck, FRAME, Library, RATE, find_tracks
 
 MAGIC, PROTOCOL = b"NHLMUSIC", 1
-START, NEED, END, FACTS = 1, 2, 3, 4
-TABLE, RULES, CUE, SOUND, REPLACE, POPUP = 1, 2, 3, 4, 5, 6
+START, NEED, END, FACTS, MOMENTS, HAPPENS = 1, 2, 3, 4, 5, 6
+TABLE, RULES, CUE, SOUND, REPLACE, POPUP, TAKE = 1, 2, 3, 4, 5, 6, 7
 OWN, SILENT = 1, 2
+LINE_UP, PUCK_DROPPED, WHISTLE, BEGINS = 0x390845E7, 0x1D6B475F, 0x1134A4AC, 0x44B51FF9        # events of the match
+LEAD, LEAD_PERIOD, LEAD_FIRST = 6.6, 11.4, 13.5        # seconds from the line-up to the puck, measured in the game: 6.7 to 9.5; the first of a period 11.6 and 12.5, of a match 13.6 to 14.8
 CUE_FRAMES = 2 * RATE
 KEEP = 10 * RATE * FRAME
 PORT = 27127
@@ -42,7 +47,10 @@ NO_MATCH = 17                   # kind of game in the menus. The teams are then 
 OWN_MAN = 45.0                      # seconds: who has had the same man for so long plays as one man
 ALONE_FOR = 30.0                    # seconds: after the introduction the game can be without a song for up to ten
 LEFT_GAP, LEFT_END = 2.0, 1.5       # seconds: a match that was left has its next whistle song by then; without a menu song for so long it is heard again
-DIP, DIP_IN, DIP_OUT = .35, .15, .8      # the music while a horn sounds; seconds down and up again
+DIP, DIP_IN, DIP_OUT = .7, .15, .8       # the music while a horn sounds (a line can say it: under_horn); seconds down and up again
+FADE_OUT = 1.5                      # seconds, in the arena: a song ends so softly before the puck is dropped, or when the game's own song is over
+SETTLE = 4.0                        # seconds after the puck is dropped: the game goes on with its songs for about two, then pauses or ends them
+LAST_MINUTES = 120                  # on the game's clock
 FLOW = 2.0                          # seconds a song of the player goes on without a listener, when the game's song ran to its end
 
 
@@ -87,16 +95,43 @@ def fade(data):
     return a.tobytes()
 
 
-def dip(data, at, begin, end):
+def usual_fade(moment):
+    """Seconds of fade-out of a line that says nothing. 0: the game does not cut this line in the middle, or it is a horn."""
+    return FADE_OUT if moment in (*ARENA, "my-goal", "player-goal") and moment != "goal-horn" else 0
+
+
+def rise(data, at, long):
+    """The beginning of a song: louder and louder. at: seconds of it that came before this."""
+    if not data or at >= long:
+        return data
+    a, step = array.array("h", data), RATE // 100 * 2
+    for i in range(0, min(len(a), int((long - at) * RATE) * 2), step):
+        k = (at + i / 2 / RATE) / long
+        a[i:i + step] = array.array("h", [int(x * k) for x in a[i:i + step]])
+    return a.tobytes()
+
+
+def fall(data, left, long):
+    """The end of a song: softer and softer. left: seconds until it is over, at the beginning of this."""
+    if not data or left - len(data) / FRAME / RATE >= long:
+        return data
+    a, step = array.array("h", data), RATE // 100 * 2
+    for i in range(max(0, int((left - long) * RATE)) * 2 // step * step, len(a), step):
+        k = max(0, min(1, (left - i / 2 / RATE) / long))
+        a[i:i + step] = array.array("h", [int(x * k) for x in a[i:i + step]])
+    return a.tobytes()
+
+
+def dip(data, at, begin, end, low=DIP):
     """The music makes room for a horn that sounds from begin to end. at: when the first of this sound is heard."""
-    if not data or at > end + DIP_OUT or at + len(data) / FRAME / RATE < begin:
+    if not data or low >= 1 or at > end + DIP_OUT or at + len(data) / FRAME / RATE < begin:
         return data
     a, step = array.array("h", data), RATE // 100 * 2       # both channels of 10 ms
     for i in range(0, len(a), step):
         t = at + i / 2 / RATE
         k = max(0, min(1, (t - begin) / DIP_IN, 1 - (t - end) / DIP_OUT))
         if k:
-            k = 1 - (1 - DIP) * k
+            k = 1 - (1 - low) * k
             a[i:i + step] = array.array("h", [int(x * k) for x in a[i:i + step]])
     return a.tobytes()
 
@@ -130,6 +165,7 @@ class Event:
 
     def __init__(self, key, conf, source):
         self.key, self.conf, self.source, self.base = key, conf, source, key.partition(":")[0]
+        self.base = LINE_OF.get(self.base, (self.base,))[0]     # a moment behaves as its line
         self.single = key.startswith("goal-horn")       # the game may lay several horns over each other, only one is replaced
         self.share = max(0.0, min(1.0, float(conf.get("share", 1.0))))
         self.volume = 1.0
@@ -139,8 +175,12 @@ class Event:
         self.go_on = (conf["source"] != "song" or self.base == "team-intro") and bool(conf.get("go_on", self.base in GO_ON))     # no puck ends an intro: silence there is a game that stands still
 
     def set_volume(self, conf):
+        seconds = lambda name, usual: max(0.0, min(5.0, float(conf.get(name, usual))))
+        self.fade_in, self.fade_out = seconds("fade_in", 0), seconds("fade_out", usual_fade(self.base))
+        self.under_horn = max(0.0, min(1.0, float(conf.get("under_horn", DIP))))
         self.conf, self.volume = conf, round(max(.1, min(1.5, float(conf.get("volume", 1.0)))), 2)
         self.gain = round(self.volume * (ARENA_GAIN if self.base in (*ARENA, "my-goal", "player-goal") else 1), 3)
+        self.ready = self.gain, self.fade_in    # what lies ready in the game is made for these
 
     def decide(self):
         """Is the next song one of ours? Spread evenly: 0.25 = game, game, game, own."""
@@ -180,6 +220,8 @@ class Voice:
         self.measure(data)
         self.paused, self.laid = False, 0       # laid: length of the new song that waits for the next whistle
         self.behind = False                     # a match that was left goes on below the menu: not heard
+        self.fresh = 0                          # where in this song of the game ours began, in frames
+        self.leaving = False                    # it fades out, and no more of it is sent
         self.early, self.before = False, None   # the game has only made it ready, it does not run yet; the song that had the sound before
         self.expect(self.sent)
 
@@ -230,6 +272,8 @@ class Manager:
         self.reading = None                     # how much of the game's folder is read, 0 to 1, while the song list is made
         self.load_songs()
         self.no_facts()
+        self.begins = False                     # no face-off yet in this period
+        self.drop, self.dropped, self.songs_now = 0, 0, {}      # when the puck will be dropped, and when it was; the game's songs of the arena that run: voice -> (song, length)
         self.goal = 0                           # until when a goal song can come
         self.swap, self.swapped = {}, set()     # songs that are switched off -> what plays instead; those of them where it does so now
         state = self.at(self.conf.get("state", "state")); os.makedirs(state, exist_ok=True)
@@ -432,6 +476,7 @@ class Manager:
                 source.cues, source.cue_data, source.voice, source.flow = {}, b"", None, 0
             e = self.events[key] = Event(line, dict(source="list" if songs else "silent"), source)
             e.gain, e.go_on = 1.0, False        # the game's own songs are as loud as they should be
+            e.fade_out, e.ready = 0, (1.0, 0)   # and end as it ends them
         self.gone = gone
         return lost
 
@@ -467,6 +512,10 @@ class Manager:
                 if self.shooter in self.events:
                     self.by_song[s] = self.events[self.shooter]
                 continue                        # else: this player keeps the game's own
+            if (m := next((k for m, lines in LINE_OF.items() if m in self.hits and keys[-1] in lines for k in (f"{m}:{home}", m) if k in conf), None)) and (m in self.events or conf[m].get("source") == "game"):
+                if m in self.events:
+                    self.by_song[s] = self.events[m]
+                continue
             if keys[-1] == "broadcast" and "broadcast_intro_" in self.names[s] and (o := self.opening_tune(known)):
                 self.by_song[s] = o
                 continue
@@ -487,6 +536,8 @@ class Manager:
         """Can this event come next? Its music then lies ready. Before the arena is known: also the goal and intro songs of
         single teams, unless there are many of them (each needs a running FFmpeg)."""
         event, _, team = key.partition(":")
+        if event in LINE_OF and event not in self.hits:
+            return False
         if event == "player-goal":
             return key == self.shooter
         if not team or team == self.home or (event == "goal-horn" and self.home is None and team in self.horns.values()):
@@ -506,7 +557,8 @@ class Manager:
 
     def in_game(self, key):
         """The game's own songs of an event. A team without songs of its own for it: those of all teams."""
-        key = "goal-home" if key == "my-goal" or key.startswith("player-goal") else key
+        event, colon, team = key.partition(":")
+        key = "goal-home" if event in ("my-goal", "player-goal") else LINE_OF[event][0] + colon + team if event in LINE_OF else key
         songs = [s for s in self.songs if key in self.keys[s["id"]]]
         return songs or (self.in_game(key.split(":")[0]) if ":" in key else [])
 
@@ -551,8 +603,8 @@ class Manager:
         have different volumes: one cue for each."""
         if not self.conn or source is None or source.voice is not None:
             return
-        volumes = {e.gain for k, e in self.events.items() if e.source is source and e.own and self.near(k)}
-        volumes |= {o.gain for o in self.openings.values() if o.source is source and o.own and o in self.by_song.values()}
+        volumes = {e.ready for k, e in self.events.items() if e.source is source and e.own and self.near(k)}
+        volumes |= {o.ready for o in self.openings.values() if o.source is source and o.own and o in self.by_song.values()}
         if not source.cues:
             if not volumes or getattr(source, "live", False) and (source.held or not source.settled()):
                 return
@@ -562,7 +614,7 @@ class Manager:
         for volume in volumes - set(source.cues):
             self.last_cue += 1
             source.cues[volume] = self.last_cue
-            self.send(CUE, struct.pack("<I", self.last_cue) + louder(source.cue_data, volume))
+            self.send(CUE, struct.pack("<I", self.last_cue) + louder(rise(source.cue_data, 0, volume[1]), volume[0]))
         for volume in set(source.cues) - volumes:
             self.send(CUE, struct.pack("<I", source.cues.pop(volume)))
 
@@ -600,7 +652,7 @@ class Manager:
         if e.source is None:
             return (SILENT, 0) if e.conf["source"] == "silent" else None
         if not getattr(e.source, "live", False) or ((e.source.cues or e.source.ready() or e.source.coming() or e.source.voice in self.voices) and e.source.alive()):
-            return OWN, e.source.cues.get(e.gain, 0)
+            return OWN, e.source.cues.get(e.ready, 0)
         if self.opening and e.base in OPENING and e.source.alive() and len(e.source.stock) >= RATE // 4 * FRAME:
             return OWN, 0                       # the same song goes on, also when little of it lies ready
         return None
@@ -720,8 +772,9 @@ class Manager:
         if data:
             now = time.monotonic()
             at = max(now, v.since + v.have / RATE)
+            heard = self.shape(v, data)
             v.add(data)
-            self.send(SOUND, struct.pack("<I", voice) + louder(dip(data, at, *self.dip[1:]) if v.event.base in OPENING else data, v.event.gain))
+            self.send(SOUND, struct.pack("<I", voice) + louder(dip(heard, at, *self.dip[1:], v.event.under_horn) if v.event.base in OPENING else heard, v.event.gain))
         v.expect(RATE - v.owed)
 
     def horn_begins(self, voice, e, action, total):
@@ -743,7 +796,7 @@ class Manager:
                 now = time.monotonic()
                 v.sent += len(data) // FRAME            # what is dropped counts as played
                 v.have, v.since, v.owed = len(data) // FRAME, now, 0
-                self.send(REPLACE, struct.pack("<I", voice) + louder(dip(data, now, *self.dip[1:]), v.event.gain))
+                self.send(REPLACE, struct.pack("<I", voice) + louder(dip(data, now, *self.dip[1:], v.event.under_horn), v.event.gain))
                 v.expect(v.have)
 
     def watch(self):
@@ -770,9 +823,10 @@ class Manager:
                     if self.goal and time.monotonic() > self.goal:
                         self.goal = 0
                         self.link()
+                    self.before_drop(time.monotonic())
                     for voice, v in list(self.voices.items()):
                         s = v.source
-                        if s.voice != voice:
+                        if s.voice != voice or v.leaving:
                             continue
                         if v.event.go_on:
                             if not v.owed and time.monotonic() > v.due - (0 if len(v.needs) > 1 else PAUSE - .3):
@@ -781,6 +835,9 @@ class Manager:
                         if not v.paused and not v.owed and time.monotonic() > v.due:
                             v.paused, self.opening = True, False         # the puck is in play
                             self.event(event="pause", voice=voice)
+                            self.reseat()
+                            if self.voices.get(voice) is not v:
+                                continue
                             if any(not o.paused for _, o in self.others(s, voice)):     # another one may be running
                                 self.release(s)
                                 continue
@@ -792,9 +849,11 @@ class Manager:
                                     self.send(REPLACE, struct.pack("<I", voice))
                         if v.paused and not v.laid and (not getattr(s, "live", False) or s.settled()):
                             data = s.read(CUE_FRAMES)
+                            v.fresh = v.sent
+                            heard = self.shape(v, data)
                             v.sent += len(data) // FRAME
                             v.tail, v.laid = data, len(data) // FRAME
-                            self.send(REPLACE, struct.pack("<I", voice) + louder(data, v.event.gain))
+                            self.send(REPLACE, struct.pack("<I", voice) + louder(heard, v.event.gain))
                             self.event(event="laid", voice=voice, name=s.name)
                     self.send_rules()
                     self.send_popup()
@@ -818,6 +877,8 @@ class Manager:
                 e.own = e.decide()
             e = self.swap.get(song, e)
         self.event(event="start", voice=voice, song=song, name=self.names.get(song), key=keys[0], own=e.source.name if action == OWN and e and e.source else None, off=song in self.gone, action=action, volume=e.volume if e else None, gain=e.gain if e else None, cue_frames=from_cue, blocks=blocks, total=total)
+        if keys[-1] in ARENA:
+            self.songs_now[voice] = song, total
         if self.place_of(voice, keys[-1]):
             return self.start_below(voice, e, action, cue, from_cue, total)
         teams = {k.split(":")[1] for k in keys[:-1]}
@@ -979,7 +1040,7 @@ class Manager:
 
     def on_need(self, voice, frames):
         v = self.voices.get(voice)
-        if v is None or v.behind:
+        if v is None or v.behind or v.leaving:
             return
         if v.source.voice != voice:             # another song has the sound; this one is asked again when that is over
             v.paused, owner = False, self.voices.get(v.source.voice)
@@ -1009,6 +1070,7 @@ class Manager:
 
     def no_facts(self):
         self.shooter = ""                       # the setting of the player who scored last, "" when they have none
+        self.now, self.in_play, self.stopped, self.hits = {}, {}, 0, set()      # the moments as the game says them, as they were when the clock last ran, and when it was stopped; those of MOMENTS that are true
         self.facts, self.man, self.mine = {}, (-1, 0), False        # the match as the game sees it; the man the player has, and since when; whether that one scored last
 
     def scorer(self):
@@ -1040,6 +1102,7 @@ class Manager:
         self.facts = dict(type=n[0], started=n[1], review=n[2], scorer=n[3], teams=n[4:6], score=n[6:8], last_scorers=n[8:10], arena=n[10], arena_audio=n[11], user=n[12], locked=n[13],
                           scorer_id=n[14], scorer_team=n[15], scorer_number=n[16], user_id=n[17], user_number=n[18], short=text[:2], names=text[2:4], arena_name=text[4], scorer_name=text[5], user_name=text[6],
                           scorer_code=[int.from_bytes(words[w][:4], "little") if n[22] == 4 else 0 for w in (7, 5)])        # first and last name
+        self.look()
         mine, self.mine = self.mine, self.own_goal(old)
         self.event(event="facts", **self.facts, mine=self.mine, sizes=n[19:24], raw=[w.hex() for w in words])
         home = self.home_team()
@@ -1048,8 +1111,173 @@ class Manager:
         elif mine != self.mine or self.scorer() != self.shooter:
             self.link()
 
+    def on_moments(self, v):
+        """What happens in the match, as the game itself says it: hook/music.c. A number that is missing is not known in this version of the game."""
+        now, ran = {}, self.now.get("Game_IsClockRunning")
+        for (name, row, quiet), x in zip(game_patch.MOMENTS, v):
+            if x != 0xFFFFFFFF:
+                now.setdefault(name, {})[row] = x
+        self.now = {n: [r.get(0), r.get(1)] if n.startswith("Team_") else r[0] for n, r in now.items()}
+        if self.now.get("Game_IsClockRunning"):
+            self.in_play = self.now
+        elif ran:
+            self.stopped = time.monotonic()
+        self.event(event="moments", v=self.now)
+        self.look()
+
+    def look(self):
+        """Which of MOMENTS are true now? Another one: other music for the songs that come, and for the one that waits for the whistle."""
+        hits = {m for m in LINE_OF if self.now_is(m)}
+        if hits != self.hits:
+            self.hits = hits
+            if any(k.partition(":")[0] in LINE_OF for k in self.conf["events"]):
+                self.link()
+                self.reseat()
+
+    def now_is(self, moment):
+        n, f = self.now, self.facts
+        if not n or n.get("Game_Clock") is None:
+            return False
+        both = lambda name, d=n: [x or 0 for x in d.get(name) or (0, 0)]
+        if moment == "shootout":
+            return bool(n.get("Game_SOGame") or n.get("Game_IsPenaltyShot"))
+        if moment == "overtime":
+            return bool(n.get("Game_OTGame"))
+        if moment == "fight":
+            return bool(n.get("Fight_IsFight")) or "fight" in self.hits and not n.get("Game_IsClockRunning")
+        if moment == "empty-net":
+            return any(both("Team_GoaliePulled")) and not n.get("Game_DelayedPenaltyCount") and self.late(n, 2)
+        if moment == "last-minutes":
+            return self.late(n, 1) and n["Game_Clock"] <= LAST_MINUTES
+        home, away = both("Team_Strength")
+        if moment in ("power-play", "penalty-kill"):
+            return bool(both("Team_OnPowerPlay")[moment == "penalty-kill"])
+        if not f or not f.get("score"):
+            return False
+        d = self.in_play; us, them = f["score"]             # a goal: the players on the ice when it was scored
+        if moment.startswith("goal-away-"):
+            us, them, moment = them, us, moment.replace("away-", "")
+            d = {**d, "Team_OnPowerPlay": both("Team_OnPowerPlay", d)[::-1]}
+        if moment == "goal-overtime":
+            return bool(d.get("Game_OTGame") or n.get("Game_OTGame"))
+        if moment == "goal-tying":
+            return us == them > 0
+        if moment == "goal-lead":
+            return us == them + 1
+        return bool(both("Team_OnPowerPlay", d)[moment == "goal-short-handed"])
+
+    def late(self, n, periods):
+        """In the third period (1), or in its second half (2)."""
+        return n.get("Game_PeriodNumber") == 2 and not n.get("Game_OTGame") and (periods == 1 or n["Game_Clock"] <= 600)
+
+    def reseat(self):
+        """The game has one long song for many whistles and pauses it in between. Another moment, and that song gets its music.
+        Only while nobody hears it: the clock runs, or was stopped just now."""
+        if not (self.now.get("Game_IsClockRunning") or time.monotonic() - self.stopped < .5):
+            return
+        for voice, (song, total) in list(self.songs_now.items()):
+            if self.keys_now(song)[-1:] != ["stoppage"]:
+                continue
+            v, e = self.voices.get(voice), self.by_song.get(song)
+            old = v.event if v else None
+            if v and (v.behind or v.source.voice != voice or not v.paused) or e is old or song in self.swapped:
+                continue
+            if e is not None and (not self.rule(e) or e.source and e.source.voice in self.voices and e.source is not old and (not old or e.source is not old.source)):
+                e = None                        # its turn is not now, or its sound is used elsewhere
+            if e is old:
+                continue
+            if v and (e is None or e.source is not v.source):
+                s = v.source
+                if v.laid:
+                    s.give_back(v.tail)         # a new song that was never heard
+                s.voice = None
+                if getattr(s, "live", False):
+                    s.set_busy(False)
+            self.event(event="reseat", voice=voice, line=e.key if e else None)
+            if e is None or e.source is None:
+                self.voices.pop(voice, None)
+                self.send(TAKE, struct.pack("<II", voice, SILENT if e else 0))
+            else:
+                new = Voice(e, b"", total)
+                new.sent, new.paused = v.sent if v else 0, True
+                if e.source.cues:
+                    e.source.give_back(e.source.cue_data)
+                    self.drop_cues(e.source)
+                self.voices[voice], e.source.voice = new, voice
+                self.send(TAKE, struct.pack("<II", voice, OWN))
+                self.ask(voice, new)
+            if e is not None:
+                e.own = e.decide()
+            if v and (e is None or e.source is not v.source):
+                self.prepare(v.source)
+        self.send_rules()
+
+    def on_event(self, what, *more):
+        """An event of the match, as the game's own music hears it."""
+        self.event(event="happens", what="%08x" % what, more=["%x" % x for x in more])
+        now = time.monotonic()
+        if what == LINE_UP:
+            self.drop, self.dropped = now + (LEAD if self.in_play and not self.begins else LEAD_PERIOD if self.now.get("Game_PeriodNumber") else LEAD_FIRST), 0
+        elif what == BEGINS:                    # the match, or a period
+            self.begins = True
+        elif what == PUCK_DROPPED:
+            self.drop, self.dropped, self.begins = 0, now, False
+            for voice, v in list(self.voices.items()):
+                if v.source.voice == voice and self.fades(v):
+                    self.leave(voice, v, .08)       # the puck was quicker
+        elif what == WHISTLE:
+            unheard, self.drop, self.dropped = bool(self.dropped), 0, 0
+            for voice, v in list(self.voices.items()):
+                if v.source.voice == voice and v.event.base in BACKGROUND and (v.leaving or unheard and not v.paused):
+                    self.rearm(voice, v)        # also one that the game began while the puck was in play, where nobody hears it
+
+    def fades(self, v):
+        return not (v.paused or v.behind or v.leaving) and v.event.base in (*ARENA, "my-goal", "player-goal", "broadcast")
+
+    def leave(self, voice, v, long):
+        """This song ends now, softer and softer. What lies ready in the game is sent once more like that, and then nothing."""
+        ready = v.left(); data, rest = ready[:int(long * RATE) * FRAME], ready[int(long * RATE) * FRAME:]
+        more = b"" if rest or v.wait else v.source.read(int(long * RATE) - len(data) // FRAME)
+        v.sent += (len(data) + len(more)) // FRAME
+        v.tail, v.have, v.since, v.owed, v.leaving = b"", 0, time.monotonic(), 0, True
+        self.send(REPLACE, struct.pack("<I", voice) + louder(fall(data + more, long, long), v.event.gain))
+        self.event(event="leave", voice=voice, seconds=round(long, 2))
+
+    def rearm(self, voice, v):
+        """The song that faded out is paused in the game by now: a new one for the next whistle."""
+        v.leaving, v.paused, self.opening = False, True, False
+        self.event(event="pause", voice=voice)
+        self.reseat()
+        if self.voices.get(voice) is v:
+            self.ask(voice, v); v.source.next_track()
+            if getattr(v.source, "live", False):
+                v.source.set_busy(False)
+
+    def before_drop(self, now):
+        """Songs are over when the puck is dropped. True: this voice needs nothing else."""
+        for voice, v in list(self.voices.items()):
+            if v.source.voice != voice:
+                continue
+            if v.leaving:
+                if self.dropped and now > self.dropped + SETTLE and v.event.base in BACKGROUND:
+                    self.rearm(voice, v)
+                elif not self.dropped and now > self.drop + 20:       # no puck after all
+                    v.leaving = False; self.ask(voice, v)
+            elif self.drop and self.fades(v) and now >= self.drop - max(.08, v.event.fade_out):
+                self.leave(voice, v, max(.08, min(v.event.fade_out, self.drop - now)))
+
+    def shape(self, v, data):
+        """What the game gets of a song: its beginning, its end and its loudness as the line has them. Before it is counted (Voice.add)."""
+        e = v.event
+        if e.fade_in:
+            data = rise(data, (v.sent - v.fresh) / RATE, e.fade_in)
+        if e.fade_out and v.total and not e.go_on and not getattr(v.source, "live", False):
+            data = fall(data, v.total * 256 / RATE - v.sent / RATE, e.fade_out)     # the game's own song ends here, and ours with it
+        return data
+
     def on_end(self, voice, blocks, played, missing, ms):
         v = self.voices.pop(voice, None)
+        self.songs_now.pop(voice, None)
         if voice in self.menu_songs:
             self.menu_songs.remove(voice)
             self.menu_end = time.monotonic()
@@ -1121,6 +1349,7 @@ class Manager:
             self.conn, self.voices, self.last_rules, self.popup, self.popup_last, self.home, self.match, self.opening = conn, {}, None, None, None, None, False, False
             self.no_match_left(); self.no_facts()
             self.dip = 0, 0, 0
+            self.drop, self.dropped, self.songs_now = 0, 0, {}
             self.send_table()
             self.build()
         while True:
@@ -1137,6 +1366,10 @@ class Manager:
                     self.on_end(*values[:5])
                 elif kind == FACTS and len(values) in (80, 88):        # 80: the code of 0.2.0, without the first name
                     self.on_facts(values)
+                elif kind == MOMENTS:
+                    self.on_moments(values)
+                elif kind == HAPPENS:
+                    self.on_event(*values)
 
     def reset(self):
         """The game is gone, and with it everything that was laid ready."""

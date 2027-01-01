@@ -32,18 +32,39 @@ EVENTS = [
 ]
 MENUS = ("menu", "menu-theme", "bap-menu")
 GO_ON = (*MENUS, "highlights", "broadcast", "team-intro")      # here a song goes on where it is, everywhere else a new one starts
-# How the window shows them: in the order of an evening
+# A moment within a line: the same songs of the game, but only while this is so (Manager.now_is). In this order: the first one that is set plays.
+PLAY = ("stoppage", "hype")
+MOMENTS = [
+    ("shootout", "Shootout", PLAY, "Between the shots, and before a penalty shot"),
+    ("overtime", "Overtime", PLAY, "Whistles in overtime"),
+    ("fight", "After a fight", PLAY, "Until the puck is dropped again"),
+    ("empty-net", "Goalie pulled", PLAY, "While one of the two nets is empty"),
+    ("last-minutes", "Last two minutes", PLAY, "Whistles in the last two minutes of the third period"),
+    ("power-play", "Home power play", PLAY, "Whistles while the home team has more players on the ice"),
+    ("penalty-kill", "Home penalty kill", PLAY, "Whistles while the home team has fewer players on the ice"),
+    ("goal-overtime", "Overtime winner", ("goal-home",), "The home team's goal in overtime"),
+    ("goal-tying", "Tying goal", ("goal-home",), "The home team's goal that ties the game"),
+    ("goal-lead", "Go-ahead goal", ("goal-home",), "The home team's goal that puts it in front, also the first of the game"),
+    ("goal-power-play", "Power-play goal", ("goal-home",), "The home team's goal with more players on the ice"),
+    ("goal-short-handed", "Short-handed goal", ("goal-home",), "The home team's goal with fewer players on the ice"),
+    ("goal-away-overtime", "Lost in overtime", ("goal-away",), "The visitors' goal in overtime"),
+    ("goal-away-tying", "They tie it", ("goal-away",), "The visitors' goal that ties the game"),
+    ("goal-away-lead", "They take the lead", ("goal-away",), "The visitors' goal that puts them in front, also the first of the game"),
+    ("goal-away-power-play", "Their power-play goal", ("goal-away",), "The visitors' goal with more players on the ice"),
+]
+LINE_OF = {m[0]: m[2] for m in MOMENTS}         # moment -> the lines it is a part of
+# How the window shows them: without the finer moments: those can be set in NHL 27 Manager
 GROUPS = {"Before the game": ["menu", "menu-theme", "bap-menu", "team-intro", "anthem"],
           "During play": ["stoppage", "hype", "penalty-home", "penalty-away", "organ", "x-factor"],
           "Goals": ["goal-horn", "goal-home", "my-goal", "goal-away"],
           "After": ["intermission", "win", "loss", "cup-win"],
           "More": ["highlights", "broadcast", "bap-scenes", "custom", "festival", "hut"]}
-HINTS = {"stoppage": "Between whistles, while the puck is not in play", "intermission": "Many intermissions use the songs of Whistles", "team-intro": "From the opening tune until the puck is dropped", "broadcast": "TV music. The opening tune has the song of Team intro, unless this line is set",
+HINTS = {"stoppage": "Between whistles, while the puck is not in play", "intermission": "Many intermissions use the songs of Whistles", "team-intro": "From the opening tune until the puck is dropped", "broadcast": "TV music. The opening tune has the song of Team intro, unless this line is set", **{m[0]: m[3] for m in MOMENTS},
          "goal-home": "Right after the horn, when the home team scores", "goal-away": "When the visitors score", "goal-horn": "When the home team scores", "my-goal": "Be a Pro: when your own player scores", "menu-theme": "The game's theme, in some menus"}
-TRIGGERS = ["goal-home", "my-goal", "player-goal", "goal-horn", "goal-away", "organ", "cup-win", "anthem", "x-factor", "hut"]          # a moment: an audio file, heard once, and never the music player
+TRIGGERS = ["goal-home", "my-goal", "player-goal", "goal-horn", "goal-away", "organ", "cup-win", "anthem", "x-factor", "hut", *(m[0] for m in MOMENTS if m[0].startswith("goal-"))]          # a moment: an audio file, heard once, and never the music player
 ALONE = ("goal-horn", "my-goal", "player-goal", "bap-scenes", "highlights", "broadcast", "anthem", "cup-win", "x-factor", "hut")      # no other song fits here: switched off = silence
-ARENA = [e[0] for e in EVENTS if e[0] not in (*MENUS, "my-goal", "player-goal", "bap-scenes", "highlights", "broadcast", "anthem", "festival", "x-factor", "hut")]    # these can differ from team to team
-LABELS = {e[0]: e[2] for e in EVENTS}
+ARENA = [e[0] for e in EVENTS if e[0] not in (*MENUS, "my-goal", "player-goal", "bap-scenes", "highlights", "broadcast", "anthem", "festival", "x-factor", "hut")] + list(LINE_OF)    # these can differ from team to team
+LABELS = {e[0]: e[2] for e in EVENTS} | {m[0]: m[1] for m in MOMENTS}
 SAME = {"winnepeg": "winnipeg", "pheonix": "phoenix"}       # the game spells them in two ways
 TEAMS = {"la": "Los Angeles", "lasvegas": "Vegas", "newjersey": "New Jersey", "newyorkislanders": "NY Islanders", "newyorkrangers": "NY Rangers",
          "sanjose": "San Jose", "stlouis": "St. Louis", "tampabay": "Tampa Bay"}

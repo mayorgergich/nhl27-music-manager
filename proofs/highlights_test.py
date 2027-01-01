@@ -108,7 +108,7 @@ elif a.part == 4:
     level = [round(float(np.mean([p[3] for p in q if p[1] == one[0] and x <= p[0] - b["t"] < x + .5])), 1) for x in (.2, 2.0)]; ok(level[1] < level[0] - 6, f"the menu's song fades out below: {level} dB")
     x = [silent(since(i, i["t"] + .1)), silent(under)]; ok(max(x) < .2 and abs(seam(b, i)) < .15, f"then without silence {x} s and without a jump {seam(b, i)} s"); ok(songs(whistle) == [new[0] + 1] and silent(whistle) < .2, f"the first whistle has the next song {songs(whistle)}")
     d, e = dips(h, b, new[0]), dips(h, i, new[0]); x = [d(-1, -.1), d(.35, .65), e(1, 3.7), round(float(np.mean([p[3] for p in under if p[1] == new[0]])), 1)]
-    ok(x[3] < 0 and x[1] < x[0] - 6 and x[2] < x[3] - 6, f"the music dips while the game's horn sounds, and comes back when the game cuts the horn: {x} dB")
+    ok(x[3] < 0 and x[1] < x[0] - 2.5 and x[2] < x[3] - 2.5, f"the music dips while the game's horn sounds, and comes back when the game cuts the horn: {x} dB")
     learned = json.load(open(work + "/config.json"))["horns"]; ok(not h["own"] and learned == {m.places[HORN]: "tampabay"}, f"the first time the horn is the game's own, then it is known whose it is {learned}")
     # 9: a goal: horn and goal song are files, each heard once; the whistle after it has a new song of the player
     wait(3); h = g.start(pick("goal-horn", 1)); wait(3); j = g.start(HOME); wait(1.5); g.end(h); wait(2); g.end(j); s = g.start(pick("stoppage", 3)); wait(1.5); g.end(s)
@@ -117,7 +117,7 @@ elif a.part == 4:
     v, b, h, i, under, whistle = introduction(2); one = songs(look(v)); new = [one[0] + 1]
     ok(tone(h) == (600, 1.5) and songs(look(b)) == one + new and songs(look(i)) == songs(under) == new and silent(look(b)) < 2.2 and songs(whistle) == [new[0] + 1], f"the next introduction: the horn {tone(h)} sounds over the new song {songs(look(b))} {songs(look(i))} {songs(under)}, whistle {songs(whistle)}, silence {silent(look(b))} s")
     d, e = dips(h, b, new[0]), dips(h, i, new[0]); x = [d(-1, -.1), d(.35, .65), e(.85, 1.4), e(2.6, 3.9)]
-    ok(x[1] < x[0] - 6 and x[2] < x[3] - 6 and abs(seam(b, i)) < .15, f"the music dips for the horn from a file as long as that is, 1.5 s: {x} dB, jump {seam(b, i)} s")
+    ok(x[1] < x[0] - 2.5 and x[2] < x[3] - 2.5 and abs(seam(b, i)) < .15, f"the music dips for the horn from a file as long as that is, 1.5 s: {x} dB, jump {seam(b, i)} s")
 elif a.part == 5:
     # 11: the same without a setting for Broadcast, and with the game's own horn: the tune has the song of the intro, see opening_test.py
     v = g.start(pick("menu")); wait(4); b = g.start(INTRO); wait(.4); g.end(v); wait(5); h = g.start(HORN); wait(.6); i = g.start(TAMPA); wait(1); g.end(b); wait(2); g.end(h); g.end(i); wait(5); s = g.start(pick("stoppage")); wait(2); g.end(s); wait(5); i2 = g.start(TAMPA); wait(2); g.end(i2)

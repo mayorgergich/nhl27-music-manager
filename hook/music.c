@@ -12,6 +12,13 @@ u64 popup_original __attribute__((section(".data"))) = 1; // the function that s
 u64 fact_tables[5] __attribute__((section(".data"))) = {1};
 u32 fact_at[24] __attribute__((section(".data"))) = {1};
 u64 tick_original __attribute__((section(".data"))) = 1;
+// The moments of the match: which entries, written by manager/game_patch.py (MOMENTS). One that a version of the game does not have stays empty.
+typedef struct { u32 at; u8 table, row, quiet, there; } Moment;
+Moment moment_at[48] __attribute__((section(".data"))) = {{1}};
+u64 moment_tables[8] __attribute__((section(".data"))) = {1}; // where the address of the table is kept, or the function that returns it
+u32 moment_asked __attribute__((section(".data"))) = 1;       // one bit for each table that a function returns
+u64 event_rest __attribute__((section(".data"))) = 1;        // the same for the function that gets every event of the match for the music
+u64 loader_rest __attribute__((section(".data"))) = 1;       // the game's function that looks its tables up when the match is loaded, behind our jump
 #define IMPORT(place, ret, ...) (*(ret (**)(__VA_ARGS__))game_imports[place])
 #define AjmInitialize   IMPORT(0, int, u64, u32*)
 #define AjmCreate       IMPORT(1, int, u32, u32, u64, u32*)
@@ -184,6 +191,18 @@ static int read_popup(int s, u32 size) {
 	popup(text, n, again); return 1;
 }
 
+static int read_take(int s, u32 size) { // a song of the game that runs already gets other sound, or its own again
+	u32 v[2]; if (size < 8) return skip(s, size);
+	if (!recv_all(s, v, 8)) return 0;
+	lock(); Stream* first = 0;
+	for (u32 i = 0; i < stream_end; i++) if (streams[i].voice && streams[i].connection == connection && voices[streams[i].voice - 1].id == v[0]) first = &streams[i];
+	for (u32 i = 0; first && v[1] <= 2 && i < stream_end; i++) {
+		Stream* x = &streams[i]; if (!x->instance || x->song != first->song || (x->mode != ORIGINAL && x->mode != OWN && x->mode != SILENT)) continue;
+		x->mode = v[1] == 0 ? ORIGINAL : v[1] == 1 && x == first ? OWN : SILENT;
+	}
+	unlock(); return skip(s, size - 8);
+}
+
 static void talk(int s, u32 number) {
 	u8 hello[12] = {'N', 'H', 'L', 'M', 'U', 'S', 'I', 'C', 1, 0, 0, 0}, answer[12]; int one = 1;
 	NetSetsockopt(s, 6, 1, &one, sizeof(one)); // no waiting for more to send
@@ -195,7 +214,7 @@ static void talk(int s, u32 number) {
 		if (!recv_all(s, &size, 4) || size == 0 || size > MAX_MESSAGE || !recv_all(s, &type, 1)) break;
 		size--;
 		int ok = type == 1 ? read_table(s, size) : type == 2 ? read_rules(s, size) : type == 3 ? read_cue(s, size)
-		       : type == 4 || type == 5 ? read_voice(s, size, type == 5) : type == 6 ? read_popup(s, size) : skip(s, size);
+		       : type == 4 || type == 5 ? read_voice(s, size, type == 5) : type == 6 ? read_popup(s, size) : type == 7 ? read_take(s, size) : skip(s, size);
 		if (!ok) break;
 	}
 	lock(); connection = 0; sock = -1; out_count = 0; max_blocks = 0;
@@ -329,23 +348,22 @@ static const u8 fact_table[FACTS] = {ARENA, ARENA, ARENA, GAME, GAME, GAME, GAME
 typedef struct { u32 number[24]; u8 text[8][32]; } Facts;
 static Facts facts_sent; static u32 facts_connection;
 
-static const u8* fact(u32 what, s32 row, u32* size) {
-	const u8* table = *(const u8* volatile*) fact_tables[fact_table[what]]; if (!table) return 0;
-	const u8* entry = table + fact_at[what]; const u8* values = *(const u8**) entry; s32 first = *(const s32*) (entry + 0x18); u64 step = *(const u64*) (entry + 0x20);
+static const u8* value(const u8* table, u32 at, s32 row, u32* size) {
+	if (!table) return 0;
+	const u8* entry = table + at; const u8* values = *(const u8**) entry; s32 first = *(const s32*) (entry + 0x18); u64 step = *(const u64*) (entry + 0x20);
 	if (!values || !step || step > 4096) return 0;
 	*size = step; return values + (s64) (row - first) * (s64) step;
 }
-static u32 number(u32 what, s32 row) {
-	u32 size; const u8* p = row < 0 ? 0 : fact(what, row, &size); if (!p) return ~0u;
-	return size >= 4 ? *(const u32*) p : size >= 2 ? *(const u16*) p : *p;
-}
+static const u8* fact(u32 what, s32 row, u32* size) { return value(*(const u8* volatile*) fact_tables[fact_table[what]], fact_at[what], row, size); }
+static u32 as_number(const u8* p, u32 size) { return !p ? ~0u : size >= 4 ? *(const u32*) p : size >= 2 ? *(const u16*) p : *p; }
+static u32 number(u32 what, s32 row) { u32 size = 0; const u8* p = row < 0 ? 0 : fact(what, row, &size); return as_number(p, size); }
 static u32 words(u8* to, u32 what, s32 row) {
 	u32 size; const u8* p = row < 0 ? 0 : fact(what, row, &size); if (!p) return 0;
 	memcpy(to, p, size < 32 ? size : 32); return size;
 }
 static s32 player(u32 index) { return index < 80 ? (s32) index : -1; } // team * 40 + place in the line-up
-void facts(void) {
-	static Facts f; u32 now = connection; if (!now || !fact_tables[0]) return;
+static void facts(void) {
+	static Facts f; u32 now = connection; if (!now || !fact_tables[0]) return; // the tables of the facts are all there, or none
 	memset(&f, 0, sizeof(f)); u32* n = f.number;
 	n[0] = number(GAME_TYPE, 0); n[1] = number(GAME_STARTED, 0); n[2] = number(GAME_REVIEW, 0); n[3] = number(GAME_SCORER, 0);
 	for (u32 i = 0; i < 2; i++) { n[4 + i] = number(TEAM_ID, i); n[6 + i] = number(TEAM_SCORE, i); n[8 + i] = number(TEAM_SCORER, i); }
@@ -360,9 +378,44 @@ void facts(void) {
 	facts_sent = f; facts_connection = now; lock(); put(4, (const u32*) &f, sizeof(f) / 4); unlock();
 }
 
+// The game looks its tables up once, when the match is loaded, and forgets them when that is over. Those it does not keep are looked up at the same time.
+static const u8* asked_table[8];
+void tables_loaded(void* all) {
+	void* from[2] = {0, all}; // the function wants the place of the list at +8
+	for (u32 i = 0; i < 8; i++) asked_table[i] = all && moment_tables[i] && moment_asked >> i & 1 ? ((const u8* (*)(void*)) moment_tables[i])(from) : 0;
+}
+
+// Sent when one of them changes. Those that always run (clocks) do not count as a change; they come along, and at least every 12th time.
+static void moments(void) {
+	static u32 sent[48], sent_connection, calls; u32 v[48], now = connection, loud = 0, soft = 0, n = 0; const u8* tables[8];
+	if (!now || !fact_tables[1]) return;
+	u32 match = *(const u8* volatile*) fact_tables[1] != 0; // the table Game: gone when the match is
+	for (u32 i = 0; i < 8; i++) tables[i] = !moment_tables[i] || !match ? 0 : moment_asked >> i & 1 ? asked_table[i] : *(const u8* volatile*) moment_tables[i];
+	for (u32 i = 0; i < 48; i++) {
+		const Moment* m = &moment_at[i]; u32 size = 0; const u8* p = m->there ? value(tables[m->table & 7], m->at, m->row, &size) : 0;
+		v[i] = as_number(p, size); if (m->there) n = i + 1;
+		if (v[i] != sent[i]) { if (m->quiet) soft = 1; else loud = 1; }
+	}
+	calls++;
+	if (!n || (sent_connection == now && !loud && !(soft && calls >= 12))) return;
+	calls = 0; sent_connection = now; memcpy(sent, v, sizeof(sent)); lock(); put(5, v, n); unlock();
+}
+
+// ---- the events of the match, on their way to the game's music: what, and the first words of the event
+void event_comes(u32 id, const u8* event) {
+	if (!connection) return;
+	u32 m[9] = {id}; if (event) memcpy(m + 1, event + 0x18, 32);
+	lock(); put(6, m, 9); unlock();
+}
+void every_frame(void) { facts(); moments(); }
+
 // The song pop-up, called from the game's music listener (same code as in the hook).
-__asm__(".globl popup_show, popup_check, facts_tick\n"
-        "facts_tick: push %rdi\n call facts\n pop %rdi\n movq tick_original(%rip), %r11\n jmpq *%r11\n"
+__asm__(".globl popup_show, popup_check, facts_tick, loader_start, event_start\n"
+        "loader_start: push %rdi\n push %rsi\n push %rdx\n push %rcx\n push %r8\n movq %rdx, %rdi\n call tables_loaded\n pop %r8\n pop %rcx\n pop %rdx\n pop %rsi\n pop %rdi\n"
+        " push %rbp\n movq %rsp, %rbp\n push %r15\n jmpq *loader_rest(%rip)\n"
+        "event_start: push %rax\n push %rdi\n push %rsi\n push %rdx\n push %rcx\n movl %esi, %edi\n movq %rdx, %rsi\n call event_comes\n pop %rcx\n pop %rdx\n pop %rsi\n pop %rdi\n pop %rax\n"
+        " push %rbp\n movq %rsp, %rbp\n push %rbx\n push %rax\n jmpq *event_rest(%rip)\n"
+        "facts_tick: push %rdi\n call every_frame\n pop %rdi\n movq tick_original(%rip), %r11\n jmpq *%r11\n"
         "popup_show: movq popup_text(%rip), %rax\n test %rax, %rax\n je 1f\n xorl %esi, %esi\n leaq 0x100(%rax), %rdx\n movq %rax, %rcx\n"
         "1: movq popup_original(%rip), %r11\n jmpq *%r11\n"
         "popup_check: movl 0x54(%rbx), %eax\n test %eax, %eax\n jle 3f\n cmpl $0, popup_again(%rip)\n je 2f\n movl $0, popup_again(%rip)\n movl $-1, 0x68(%rbx)\n"
