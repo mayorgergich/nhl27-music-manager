@@ -20,6 +20,7 @@ Download and first start are in the [README](../README.md).
 - **On the right:** one line for each moment, in the order of an evening: before the game, during play, goals, after, more.
 - **A click on the text of a line** opens the rest of its settings: another file, start time, shuffle, how often. On a line with the game's music it opens the [song browser](#the-song-browser).
 - **My player everywhere** sets all music lines to the player. **Game music** sets every line back; teams keep their own settings. **Undo** takes either back, until you change something else.
+- **At the bottom left:** your version, and **Check for updates**. If there is a newer one, the button becomes "Get" with its number and opens the download page.
 
 ## Two kinds of lines
 

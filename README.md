@@ -7,7 +7,7 @@ The game still decides when music starts and stops. The Music Manager only chang
 
 ![The window: one line for each moment in the game](docs/images/window.png)
 
-**Version 0.3.1 is a test version.**
+**Version 0.3.2 is a test version.**
 
 | | Linux | Windows |
 |---|---|---|
@@ -38,10 +38,10 @@ If a program is missing, the window names it.
 
 Get it from the [releases page](https://github.com/mayorgergich/nhl27-music-manager/releases). You do not need Python.
 
-**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.3.1-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
+**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.3.2-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
 The program is not signed, so Windows may ask before it starts: **More info**, then **Run anyway**.
 
-**Linux (64-bit):** download `NHL27-Music-Manager-0.3.1-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
+**Linux (64-bit):** download `NHL27-Music-Manager-0.3.2-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
 
 You can also [start it from the source](docs/DEVELOPING.md#starting-it).
 
@@ -105,8 +105,10 @@ Wrong music, or none? See [the guide](docs/GUIDE.md#if-the-music-is-not-right).
 - It brings **no music and no game files**. You use your own songs and your own copy of the game.
 - It **changes no file of the game**. From your copy it makes a small patch file, and Faceoff loads that when the game starts. The patch file stays on your PC.
 - On Windows it adds one option to Faceoff's settings for this game, only while it is open. When you close it, the option is gone.
-- It **records nothing** and does not use the internet. The sound of your player is passed on and not kept.
+- It **records nothing**. It goes online only when you click **Check for updates**: then it asks GitHub for the newest version, and sends nothing about you. The sound of your player is passed on and not kept.
 - It **breaks no copy protection**. It takes the sound that your player sends to the speakers. If you use a streaming service, its terms still apply to you.
+
+**Updating:** click **Check for updates** at the bottom left. If there is a newer version, **Get** opens its download page. Close the old one and open the new one; your settings stay.
 
 **Removing it:** close the window and delete what you downloaded. The settings are in `%APPDATA%\nhl27-music-manager` on Windows and in `~/.config/nhl27-music-manager` on Linux.
 On Windows you can also delete `nhl27-music.json` in the Faceoff folder. If the Music Manager was not closed normally, open and close it once before you delete it, so that Faceoff's settings are as before.

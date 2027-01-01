@@ -1,10 +1,10 @@
 """The window of the Music Manager: the teams on the left, and one line per moment of the game with what plays there."""
 import os, random, signal, sys, threading
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap, QRegularExpressionValidator, QStandardItem, QStandardItemModel
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPalette, QPixmap, QRegularExpressionValidator, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (QApplication, QComboBox, QCompleter, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSizePolicy, QSlider,
                                QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
-import browser, faceoff, player
+import browser, faceoff, player, updates
 from game_songs import UPDATED, plain
 from events import ARENA, GO_ON, GROUPS, HINTS, LABELS, TRIGGERS, label, team_name
 from sources import AUDIO, Deck, find_tracks
@@ -324,6 +324,8 @@ class Window(QWidget):
         self.list.currentItemChanged.connect(lambda i, _: i and i.data(0, TEAM) is not None and self.show_team(i.data(0, TEAM)))
         self.list.itemClicked.connect(self.fold); self.list.itemExpanded.connect(self.mark_league); self.list.itemCollapsed.connect(self.mark_league)
         box.addWidget(name); box.addWidget(self.search); box.addWidget(self.list, 1)
+        self.version = QLabel("v" + sys.modules[type(manager).__module__].VERSION); self.version.setObjectName("small"); self.news = ("", ""); self.newer = QPushButton(); self.newer.setObjectName("link"); self.newer.setStyleSheet("padding: 6px 2px;"); self.newer.clicked.connect(self.ask_news)
+        foot = QHBoxLayout(); foot.setContentsMargins(6, 0, 0, 0); foot.setSpacing(4); foot.addWidget(self.version); foot.addStretch(1); foot.addWidget(self.newer); box.addLayout(foot); self.show_news()
 
         top = QHBoxLayout(); top.setSpacing(8)
         self.dot, self.now, self.what = QLabel("●"), Short("title"), Short("small")
@@ -584,7 +586,22 @@ class Window(QWidget):
             link.check()
         self.looking = False
 
+    def ask_news(self):
+        """Is there a newer version? The second click opens its page."""
+        state, new = self.news
+        if state == "newer":
+            QDesktopServices.openUrl(QUrl(updates.page(new)))
+        elif state != "asking":
+            self.news = "asking", ""; self.show_news()
+            threading.Thread(target=lambda: setattr(self, "news", updates.check(self.version.text()[1:])), daemon=True).start()     # refresh shows the answer
+
+    def show_news(self):
+        state, new = self.news
+        self.newer.setText({"asking": "Checking…", "current": "Up to date", "newer": f"Get {new}", "failed": "Try again"}.get(state, "Check for updates"))
+        self.newer.setToolTip({"newer": "Opens the download page. Your settings stay", "failed": "GitHub could not be reached", "current": "Click to check again"}.get(state, "Asks GitHub for the newest version"))
+
     def refresh(self):
+        self.show_news()
         m, playing, p = self.manager, self.manager.playing, self.manager.player
         if m.songs is not self.songs:
             self.load()

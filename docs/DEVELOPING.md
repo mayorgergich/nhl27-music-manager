@@ -145,6 +145,7 @@ None of them needs the running game, and nothing can be heard. They need numpy a
 | `songs_off_test.py` | Songs that are switched off | 17 | the game folder named in the list |
 | `facts_test.py` | The facts of the match from the compiled hook, with made-up tables | 10 | clang, `--work` |
 | `my_goal_test.py` | The goal song of the player's own man | 21 | |
+| `updates_test.py` | The button "Check for updates", with made-up answers (`--real`: GitHub too) | 12 | |
 | `players_test.py` | Goal songs for single players: the list, who scored, the page in the window | 26 | |
 | `teams_test.py` | The teams from the game's folder, and the settings of the home team | 23 | `--game GAME_FOLDER` |
 | `seam_test.py` | The seam between two songs of the player | 7 | no song list |
