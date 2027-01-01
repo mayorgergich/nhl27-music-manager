@@ -24,14 +24,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import faceoff, ffmpeg, game_folder, game_patch, game_songs, player
 
 VERSION = "0.3.9"
-from events import ALONE, ARENA, GO_ON, LABELS, LINE_OF, MENUS, NAMES, TRIGGERS, keys_of, label, team_name
+from events import ALONE, ARENA, GO_ON, LABELS, LINE_OF, MENUS, PLAY, NAMES, TRIGGERS, keys_of, label, team_name
 from sources import GameDeck, Deck, FRAME, Library, RATE, find_tracks
 
 MAGIC, PROTOCOL = b"NHLMUSIC", 1
 START, NEED, END, FACTS, MOMENTS, HAPPENS = 1, 2, 3, 4, 5, 6
 TABLE, RULES, CUE, SOUND, REPLACE, POPUP, TAKE = 1, 2, 3, 4, 5, 6, 7
 OWN, SILENT = 1, 2
-LINE_UP, PUCK_DROPPED, WHISTLE, BEGINS = 0x390845E7, 0x1D6B475F, 0x1134A4AC, 0x44B51FF9        # events of the match
+LINE_UP, PUCK_DROPPED, WHISTLE, BEGINS, ENDS = 0x390845E7, 0x1D6B475F, 0x1134A4AC, 0x44B51FF9, (0x3612DCAE, 0x10AEFF6A)        # events of the match
 LEAD, LEAD_PERIOD, LEAD_FIRST = 6.6, 11.4, 13.5        # seconds from the line-up to the puck, measured in the game: 6.7 to 9.5; the first of a period 11.6 and 12.5, of a match 13.6 to 14.8
 CUE_FRAMES = 2 * RATE
 KEEP = 10 * RATE * FRAME
@@ -897,6 +897,8 @@ class Manager:
                 self.match = False
                 for o in self.voices.values() if e and self.left else ():
                     o.behind = o.behind or (o.source is e.source and o.event.base in BACKGROUND)
+            if self.dropped and time.monotonic() < self.dropped + SETTLE and keys[-1] in PLAY and (v := self.voices.get(voice)) and self.fades(v):
+                self.leave(voice, v, .05)       # the game's song was over just before the puck, and it began another one
         finally:
             if keys[-1] == "goal-horn":
                 self.horn_begins(voice, e, action, total)
@@ -1218,6 +1220,8 @@ class Manager:
         now = time.monotonic()
         if what == LINE_UP:
             self.drop, self.dropped = now + (LEAD if self.in_play and not self.begins else LEAD_PERIOD if self.now.get("Game_PeriodNumber") else LEAD_FIRST), 0
+        elif what in ENDS:                      # the period, or the match
+            self.drop = self.dropped = 0
         elif what == BEGINS:                    # the match, or a period
             self.begins = True
         elif what == PUCK_DROPPED:

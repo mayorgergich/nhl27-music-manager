@@ -101,6 +101,8 @@ if a.part == 1:
     ok(n[0][1] == 4 and n[0][2] < 1, f"the next whistle has its song again, from the beginning: {n[0][1:3]}")
     g.line_up(); wait(3.4); q = look(w, 1.3); ok(q[-1][1] is None, "and that ends before the next puck too")
     g.drop(); wait(.3); g.whistle(); wait(.9); n = look(w, len(w["heard"]) / 50 - .5); ok(n and n[0][1] == 4, f"a whistle right after the puck: music at once {n and n[0][1:3]}")
+    g.line_up(); wait(3.1); g.end(w, True); g.drop(); w = g.start(W); wait(.9); q = look(w, .2, .6); ok(all(p[1] is None for p in q), f"another song that the game begins at the puck is silent: {sorted({str(p[1]) for p in q})}")
+    wait(.5); g.whistle(); t = len(w["heard"]) / 50; wait(1.2); n = look(w, t + .5, .4); ok(n and n[0][1] == 4, "and is heard at the whistle")
     g.event(M.BEGINS); g.line_up(); wait(3.4); q = look(w, len(w["heard"]) / 50 - .4); ok(q[-1][1] == 4, "the next period: again the longer lead"); wait(1.9); q = look(w, len(w["heard"]) / 50 - .3); ok(q[-1][1] is None, "and over at the puck")
     g.drop(); wait(.3); g.whistle(); wait(.3)
     g.line_up(); wait(3.2); g.drop(); wait(.3); g.end(w); wait(.2); w = g.start(W); wait(2); g.whistle(); t = len(w["heard"]) / 50; wait(1.2); n = look(w, t + .4, .5)
