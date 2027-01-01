@@ -83,6 +83,7 @@ Pick a team on the left to give it its own goal song, horn, whistles and more. E
 - The game tells which arena it is when the match loads. The button "Arena: ..." shows which one it is.
 - If a version of the game does not tell, the team's intro does. Then clubs without an intro of their own use the settings for all teams.
 - **My pro's goal** is under "All teams": the song for a goal by your own player in Be a Pro, in every arena. It plays where the game plays a goal song.
+- The game plays a TV tune before the intro, when the teams are first shown. The song of **Team intro** begins there and goes on in the intro. A setting for **Broadcast** counts for the tune instead.
 - The game also blows the horn just before the intro: a team's own horn sounds there too.
 
 ## Goal songs for single players

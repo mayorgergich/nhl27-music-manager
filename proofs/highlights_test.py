@@ -119,10 +119,10 @@ elif a.part == 4:
     d, e = dips(h, b, new[0]), dips(h, i, new[0]); x = [d(-1, -.1), d(.35, .65), e(.85, 1.4), e(2.6, 3.9)]
     ok(x[1] < x[0] - 6 and x[2] < x[3] - 6 and abs(seam(b, i)) < .15, f"the music dips for the horn from a file as long as that is, 1.5 s: {x} dB, jump {seam(b, i)} s")
 elif a.part == 5:
-    # 11: the same with the game's own broadcast music and horn
+    # 11: the same without a setting for Broadcast, and with the game's own horn: the tune has the song of the intro, see opening_test.py
     v = g.start(pick("menu")); wait(4); b = g.start(INTRO); wait(.4); g.end(v); wait(5); h = g.start(HORN); wait(.6); i = g.start(TAMPA); wait(1); g.end(b); wait(2); g.end(h); g.end(i); wait(5); s = g.start(pick("stoppage")); wait(2); g.end(s); wait(5); i2 = g.start(TAMPA); wait(2); g.end(i2)
-    x = [songs(look(k)) for k in (v, i, s, i2)]; n = x[0][0]; ok(x == [[n], [n + 1], [n + 1], [n + 2]], f"the game's own broadcast music and horn: a new song for the intro, it goes on until the puck is dropped, then a new one {x}")
-    q = [silent(look(k)) for k in (i, s, i2)]; ok(max(q) <= .1 and not b["own"] and not h["own"], f"each without silence {q} s")
+    x = [songs(look(k)) for k in (v, i, s, i2)]; n = x[0][0]; ok(x == [[n], [n + 1], [n + 1], [n + 2]], f"Broadcast without a setting, the game's own horn: a new song for the intro, it goes on until the puck is dropped, then a new one {x}")
+    q = [silent(look(k)) for k in (i, s, i2)]; ok(max(q) <= .1 and songs(look(b))[-1:] == [n + 1] and not h["own"], f"each without silence {q} s, and the tune before the intro has the same song {songs(look(b))}")
     j = g.start(HOME); wait(.3); g.end(j); ok(not j["own"] and "goal-home" not in m.conf["events"], "the player is not offered for a goal: the game's own goal song")
     # 12: a match straight after the last menu song has ended (its rest lies ready in the game), and whistle songs that run to their end one after the other
     v = g.start(pick("menu", 3)); wait(3); g.end(v); wait(1); b = g.start(INTRO); g.end(b); s = g.start(pick("stoppage", 4)); wait(6); g.end(s, True); wait(.3); s2 = g.start(pick("stoppage", 5)); wait(2); n = g.pause(s2); wait(5); s2["paused"] = False; wait(1.5); g.end(s2)

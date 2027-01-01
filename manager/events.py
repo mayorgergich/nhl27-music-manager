@@ -38,7 +38,7 @@ GROUPS = {"Before the game": ["menu", "menu-theme", "bap-menu", "team-intro", "a
           "Goals": ["goal-horn", "goal-home", "my-goal", "goal-away"],
           "After": ["intermission", "win", "loss", "cup-win"],
           "More": ["highlights", "broadcast", "bap-scenes", "custom", "festival", "hut"]}
-HINTS = {"stoppage": "Between whistles, while the puck is not in play", "intermission": "Many intermissions use the songs of Whistles", "team-intro": "Until the puck is dropped",
+HINTS = {"stoppage": "Between whistles, while the puck is not in play", "intermission": "Many intermissions use the songs of Whistles", "team-intro": "From the opening tune until the puck is dropped", "broadcast": "TV music. The opening tune has the song of Team intro, unless this line is set",
          "goal-home": "Right after the horn, when the home team scores", "goal-away": "When the visitors score", "goal-horn": "When the home team scores", "my-goal": "Be a Pro: when your own player scores", "menu-theme": "The game's theme, in some menus"}
 TRIGGERS = ["goal-home", "my-goal", "player-goal", "goal-horn", "goal-away", "organ", "cup-win", "anthem", "x-factor", "hut"]          # a moment: an audio file, heard once, and never the music player
 ALONE = ("goal-horn", "my-goal", "player-goal", "bap-scenes", "highlights", "broadcast", "anthem", "cup-win", "x-factor", "hut")      # no other song fits here: switched off = silence

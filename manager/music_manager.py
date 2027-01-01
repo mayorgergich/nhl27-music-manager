@@ -20,7 +20,7 @@ import argparse, array, json, math, operator, os, re, shlex, socket, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import faceoff, ffmpeg, game_folder, game_songs, player
 
-VERSION = "0.3.6"
+VERSION = "0.3.7"
 from events import ALONE, ARENA, GO_ON, LABELS, MENUS, NAMES, TRIGGERS, keys_of, label, team_name
 from sources import GameDeck, Deck, FRAME, Library, RATE, find_tracks
 
@@ -151,6 +151,21 @@ class Event:
         return False
 
 
+class Opening(Event):
+    """The song of a team intro in the tune that the game plays before it, from the first picture of the match. Same source, same turn;
+    the loudness is that of the Broadcast line."""
+
+    def __init__(self, intro):
+        self.intro = intro
+        super().__init__("broadcast", dict(intro.conf), intro.source)
+        self.go_on = True
+
+    own = property(lambda self: self.intro.own, lambda self, new: None)     # the intro takes its turn when it begins itself
+
+    def decide(self):
+        return self.intro.own
+
+
 class Voice:
     """A game song that is running with other sound in it."""
 
@@ -221,6 +236,7 @@ class Manager:
         self.gone = set()
         self.library = Library(os.path.join(state, "loudness.json"))
         self.conn, self.player, self.events, self.by_song = None, None, {}, {}
+        self.openings = {}                      # team intro setting -> the same in the tune before it
         self.voices, self.last_cue, self.last_rules = {}, 0, None
         self.home = None                        # the team whose arena this is, known from its intro or goal song
         self.horn = ("", 0)                     # the last horn, and when it began
@@ -366,6 +382,7 @@ class Manager:
                     source = Deck(self.library, tracks, bool(c.get("shuffle", False)), c.get("seed"), float(c.get("start", 0)) if c["source"] == "song" else 0, key.partition(":")[0] in TRIGGERS)
                     source.cues, source.cue_data, source.voice, source.flow = {}, b"", None, 0
                 self.events[key] = Event(key, dict(c), source)
+            self.openings = {k: self.opening_of(k, e) for k, e in self.events.items() if e.base == "team-intro" and e.source is not None}
             if self.build_swaps(old, off, ready):
                 need.add("FFmpeg")
             self.missing = sorted(need)
@@ -373,6 +390,22 @@ class Manager:
                 if isinstance(e.source, Deck) and not any(v.source is e.source for v in self.voices.values()):
                     e.source.close()
             self.link()
+
+    def opening_of(self, key, intro):
+        o = self.openings.get(key)
+        if o is None or o.intro is not intro:
+            return Opening(intro)
+        o.set_volume(dict(intro.conf))
+        return o
+
+    def opening_tune(self, known):
+        """What plays in the tune before the team intro: its song, unless the Broadcast line has a setting. None: the game's own.
+        A team with a setting of its own needs the home team, and that is not known in every version of the game."""
+        conf = self.conf["events"]
+        if conf.get("broadcast", {}).get("source", "game") != "game":
+            return None
+        teams = [k for k in conf if k.startswith("team-intro:")]
+        return self.openings.get(f"team-intro:{known}" if f"team-intro:{known}" in teams else "team-intro" if known or not teams else "")
 
     def build_swaps(self, old, off, ready):
         """The game picks its songs itself. One that is switched off gets the sound of another song of the same line, or silence.
@@ -434,6 +467,9 @@ class Manager:
                 if self.shooter in self.events:
                     self.by_song[s] = self.events[self.shooter]
                 continue                        # else: this player keeps the game's own
+            if keys[-1] == "broadcast" and "broadcast_intro_" in self.names[s] and (o := self.opening_tune(known)):
+                self.by_song[s] = o
+                continue
             for k in (keys[:-1] + here if keys[-1] == "team-intro" and not known else here + keys[:-1]) + [keys[-1]]:
                 if ":" in k and conf.get(k, {}).get("source") == "game":
                     break                       # this team keeps the game's own
@@ -516,6 +552,7 @@ class Manager:
         if not self.conn or source is None or source.voice is not None:
             return
         volumes = {e.gain for k, e in self.events.items() if e.source is source and e.own and self.near(k)}
+        volumes |= {o.gain for o in self.openings.values() if o.source is source and o.own and o in self.by_song.values()}
         if not source.cues:
             if not volumes or getattr(source, "live", False) and (source.held or not source.settled()):
                 return
@@ -788,8 +825,10 @@ class Manager:
         if begins:
             self.match = True
         self.opening = (begins or self.opening) and keys[-1] in (*OPENING, "goal-horn")        # a horn is part of the introduction
+        if not self.opening and keys[-1] != "team-intro":
+            self.no_intro_came()
         try:
-            self.start_song(e, keys[-1], voice, song, action, cue, from_cue, total, begins)
+            self.start_song(e, e.intro.base if isinstance(e, Opening) else keys[-1], voice, song, action, cue, from_cue, total, begins)
             if begins:
                 self.leave_menu()
                 self.menu_heard = False
@@ -819,6 +858,15 @@ class Manager:
                 self.set_home(known)
             elif keys[-1] in MENUS or (keys[-1] == "team-intro" and not teams):       # the intro of clubs without one of their own
                 self.set_home(None)
+
+    def no_intro_came(self):
+        """The rest of a song that began in the tune before the intro waits for that. Without an intro the next match begins with a new one."""
+        for s in {id(o.source): o.source for o in self.openings.values()}.values():
+            if getattr(s, "rest", False) and s.voice is None:
+                s.rest = False
+                self.drop_cues(s)
+                s.next_track()
+                self.prepare(s)
 
     def new_songs(self, source):
         """Does another event want a new song every time from this source?"""
@@ -885,12 +933,14 @@ class Manager:
                 if old and old.paused and old.laid:
                     source.give_back(old.tail)              # a new song that was never heard
                     self.ask(source.voice, old)
-                elif old and go_on and not old.paused:
+                elif old and (go_on or e.base == "team-intro" and isinstance(old.event, Opening)) and not old.paused:
                     source.give_back(old.left())            # from the same place on
+                elif getattr(source, "rest", False) and e.base == "team-intro":
+                    pass                                    # the tune before it is over: from there on
                 elif not getattr(source, "live", False) or (old and not old.paused):
                     rest = self.next_song(source, old)
             self.drop_cues(source, cue)
-            before, source.voice, source.flow = source.voice, voice, 0
+            before, source.voice, source.flow, source.rest = source.voice, voice, 0, False
             for _, o in self.others(source, voice):
                 o.waited = True
             self.voices[voice] = Voice(e, data, total)
@@ -1027,7 +1077,8 @@ class Manager:
             if self.opening and v.event.base in OPENING and v.event.base not in GO_ON and not others and not whole:
                 self.opening = False            # a whistle song that the game cuts: the puck is dropped
             opening, self.alone = live and self.opening and v.event.base in OPENING, time.monotonic()
-            over = self.match and not opening and (self.new_songs(s) if v.event.key in MENUS else v.event.base in GO_ON and not others)       # the next one wants a new song
+            s.rest = not live and self.opening and isinstance(v.event, Opening)       # the intro is still to come
+            over = self.match and not opening and not s.rest and (self.new_songs(s) if v.event.key in MENUS else v.event.base in GO_ON and not others)       # the next one wants a new song
             if (v.event.go_on and not over) or opening or (v.laid and len(unheard) == v.laid * FRAME):       # or a new song that was never heard
                 s.give_back(unheard)
             elif v.paused and not v.laid:
@@ -1091,7 +1142,7 @@ class Manager:
         """The game is gone, and with it everything that was laid ready."""
         with self.lock:
             self.conn, self.playing, self.home = None, None, None
-            events, self.events, self.voices, self.by_song = self.events, {}, {}, {}
+            events, self.events, self.openings, self.voices, self.by_song = self.events, {}, {}, {}, {}
             for e in events.values():
                 if isinstance(e.source, Deck):
                     e.source.close()
