@@ -120,6 +120,7 @@ About half of the game's songs have a title. The others have a name like "Whistl
 
 ## Starting the game
 
+- **The game folder** is the one with the folders `Data` and `Patch` in it. If it is the wrong one, or files are missing, the line at the top says what is wrong. Packed copies (`ampr_zstd` files) cannot be read yet.
 - **Own music** is the main switch. It counts from the next start of the game. When it is off, the game plays its own music, as if the Music Manager were not there.
 - **…** beside the start button chooses another Faceoff folder.
 - **Linux:** "Start NHL 27" starts Faceoff's emulator with the settings of Faceoff's own start script (`nhl27.env` and your `my.env`, for example `SCREEN=2560x1440`).

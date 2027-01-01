@@ -10,7 +10,7 @@ if not a.part:
     lines = [x for r in runs for x in r.communicate()[0].splitlines() if x.startswith(("ok  ", "FAILED", "Traceback")) or "Error" in x]
     bad = sum(not x.startswith("ok  ") for x in lines) + sum(r.returncode != 0 for r in runs); print(*lines, f"{bad} failed", sep="\n"); sys.exit(bad > 0)
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
-import game_songs, standin
+import game_folder, game_songs, standin
 from standin import B, Game, ok
 threading.excepthook = lambda x: None if x.exc_type in (OSError, SystemExit) else threading.__excepthook__(x)        # the stand-in game after its end
 root = game_songs.find_game(a.game); work = tempfile.mkdtemp(); at = lambda *n: os.path.join(work, *n)
@@ -60,7 +60,7 @@ elif a.part == 3:
         return until()
     threading.Thread(target=m.serve, daemon=True).start(); B.playing = True; g = Game(a.port); spin(lambda: m.conn, 5)
     ok(w.wrong.text() == "Song list missing" and not w.choose_game.isHidden() and (len(w.teams) + 1) == 1 and not w.alert.isHidden(), f"first start: {w.wrong.text()!r}, a button {w.choose_game.text()!r}"); w.grab().save(at("missing.png"))
-    m.read_game(work); w.refresh(); ok(w.wrong.text() == "No NHL 27 in this folder" and not w.choose_game.isHidden(), f"the wrong folder: {w.wrong.text()!r}")
+    m.read_game(work); w.refresh(); ok(w.wrong.text() == game_folder.NOTHING and not w.choose_game.isHidden(), f"the wrong folder: {w.wrong.text()!r}")
     seen = set(); w.read_game(root); spin(lambda: (seen.add(w.wrong.text()), m.songs)[1]); spin(lambda: m.reading is None)
     ok(len(seen) > 3 and all(x.startswith(("Reading", "No NHL")) for x in seen if x), f"while it reads: {sorted(seen)[len(seen) // 2]!r}, {len(seen)} steps"); spin(lambda: False, 1.5)
     ok(w.alert.isHidden() and len(w.teams) > 300 and "0" != w.rows["menu"].songs.text().split()[0], f"then: {len(w.teams)} teams, menu {w.rows['menu'].songs.text()!r}, and the line is gone"); w.grab().save(at("there.png"))

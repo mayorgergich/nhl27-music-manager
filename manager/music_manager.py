@@ -18,9 +18,9 @@ The game gets the music through a patch file (faceoff.py, game_patch.py), or thr
 The messages are described in docs/music-swap.md."""
 import argparse, array, json, math, operator, os, re, shlex, socket, struct, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import faceoff, game_songs, player
+import faceoff, game_folder, game_songs, player
 
-VERSION = "0.3.2"
+VERSION = "0.3.3"
 from events import ALONE, ARENA, GO_ON, LABELS, MENUS, NAMES, TRIGGERS, keys_of, label, team_name
 from sources import GameDeck, Deck, FRAME, Library, RATE, find_tracks, has_ffmpeg
 
@@ -269,11 +269,11 @@ class Manager:
         """Make the song list from the player's copy of the game. Takes some seconds, so it runs beside the window."""
         if self.reading is not None:
             return
-        self.reading = 0.0
+        self.reading, root = 0.0, None
         try:
             root = game_songs.find_game(folder)
             if not root:
-                self.list_problem = "No NHL 27 in this folder"
+                self.list_problem = game_folder.why(folder)
                 return
             info, _ = game_songs.make(root, lambda part: setattr(self, "reading", part))
             game_songs.save(info, self.at(self.conf.get("songs", "songs.json")))
@@ -283,7 +283,7 @@ class Manager:
                     self.send_table()
                 self.build()
         except (game_songs.GameError, OSError) as e:
-            self.list_problem = str(e)
+            self.list_problem = game_folder.why_not_read(root, str(e)) if isinstance(e, game_songs.GameError) else str(e)
         finally:
             self.reading = None
 

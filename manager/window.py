@@ -343,9 +343,9 @@ class Window(QWidget):
             top.addWidget(w)
         self.song = Short("small")
 
-        self.alert = QFrame(); self.alert.setObjectName("bar"); self.wrong = QLabel(); self.wrong.setObjectName("warn")
-        self.choose_game = QPushButton("Choose the game folder"); self.choose_game.setToolTip("The folder with eboot.bin in it. It is only read."); self.choose_game.clicked.connect(self.ask_game)
-        line = QHBoxLayout(self.alert); line.setContentsMargins(16, 8, 16, 8); line.addWidget(self.wrong); line.addStretch(1); line.addWidget(self.choose_game)
+        self.alert = QFrame(); self.alert.setObjectName("bar"); self.wrong = QLabel(); self.wrong.setObjectName("warn"); self.wrong.setWordWrap(True)
+        self.choose_game = QPushButton("Choose the game folder"); self.choose_game.setToolTip("The folder of NHL 27, with Data and Patch in it. It is only read."); self.choose_game.clicked.connect(self.ask_game)
+        line = QHBoxLayout(self.alert); line.setContentsMargins(16, 8, 16, 8); line.addWidget(self.wrong, 1); line.addWidget(self.choose_game)
 
         head = QHBoxLayout(); head.setSpacing(8); self.head = QLabel(); self.head.setObjectName("team"); self.place = QLabel("In the home arena"); self.place.setObjectName("dim")
         self.arena = QToolButton(); self.arena.setToolTip("The arena you play in"); self.arena.clicked.connect(lambda: self.show_team(self.manager.home or "")); self.arena.hide()
@@ -534,7 +534,7 @@ class Window(QWidget):
             row.hear.setText("Listen")
 
     def ask_game(self):
-        folder = QFileDialog.getExistingDirectory(self, "The folder of NHL 27", self.manager.root if os.path.isdir(self.manager.root) else os.path.expanduser("~"))
+        folder = QFileDialog.getExistingDirectory(self, "The folder of NHL 27, with Data and Patch in it", self.manager.root if os.path.isdir(self.manager.root) else os.path.expanduser("~"))
         if folder:
             self.read_game(folder)
 

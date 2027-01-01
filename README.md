@@ -7,7 +7,7 @@ The game still decides when music starts and stops. The Music Manager only chang
 
 ![The window: one line for each moment in the game](docs/images/window.png)
 
-**Version 0.3.2 is a test version.**
+**Version 0.3.3 is a test version.**
 
 | | Linux | Windows |
 |---|---|---|
@@ -38,16 +38,16 @@ If a program is missing, the window names it.
 
 Get it from the [releases page](https://github.com/mayorgergich/nhl27-music-manager/releases). You do not need Python.
 
-**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.3.2-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
+**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.3.3-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
 The program is not signed, so Windows may ask before it starts: **More info**, then **Run anyway**.
 
-**Linux (64-bit):** download `NHL27-Music-Manager-0.3.2-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
+**Linux (64-bit):** download `NHL27-Music-Manager-0.3.3-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
 
 You can also [start it from the source](docs/DEVELOPING.md#starting-it).
 
 ## First start
 
-1. Click on **Choose the game folder** (on Windows this is not asked if the program lies inside Faceoff's folder) and pick the folder of NHL 27, the one with `eboot.bin` in it.
+1. Click on **Choose the game folder** (on Windows this is not asked if the program lies inside Faceoff's folder) and pick the folder of NHL 27, the one with the folders `Data` and `Patch` in it. (The Windows window for choosing a folder shows only folders, no files.)
 
    ![The first start](docs/images/first.png)
 
@@ -86,7 +86,12 @@ The [guide](docs/GUIDE.md) explains every line and button, and has a few recipes
 | What you see | What to do |
 |---|---|
 | "Song list missing", and every line says "0 songs" | Click on "Choose the game folder" |
-| "No NHL 27 in this folder" | Choose the folder with `eboot.bin` in it |
+| "No NHL 27 in this folder" | Choose the folder with the folders `Data` and `Patch` in it. The one just above it works too |
+| "This game is packed" | Your copy has `ampr_zstd` files. Faceoff can play it, but the Music Manager cannot read it yet. It needs an unpacked copy |
+| "This copy of the game is incomplete" | Files are missing, for example `layout.toc` in `Data` and `Patch`. Copy or unpack the game again |
+| "There is only a package (.pkg) here", or "The game is still in an archive" | Choose the folder of the unpacked game |
+| "This folder cannot be opened" | Check that the drive is connected and that you may open the folder |
+| "This is the folder of Faceoff" | Choose the folder of NHL 27. Faceoff's own folder is asked for later, by the start button |
 | "Game folder not found" | The game was moved, or no folder was chosen yet. Choose it again |
 | "No Faceoff in this folder" | Windows: choose the folder with `Faceoff.exe`. Linux: the one with `kyty_emulator` and `nhl27.env` |
 | "Faceoff not found" | The Faceoff folder was moved. Click on the start button and choose it again |

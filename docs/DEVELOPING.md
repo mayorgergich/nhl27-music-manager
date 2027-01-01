@@ -54,6 +54,7 @@ The same code first ran as an addition to Faceoff itself, switched on with `KYTY
 | `manager/browser.py` | The list of songs, with listening and switches |
 | `manager/game_files.py` | Reads single songs from the player's own copy of the game, read-only |
 | `manager/game_archive.py` | Reads the tables, bundles, archives and texts in the game's folder, read-only |
+| `manager/game_folder.py` | Says what is wrong with a folder in which no game was found |
 | `manager/game_songs.py` | Makes `songs.json`, the list of the game's songs (titles, checksums, lengths, where each song lies, no sound) |
 | `docs/images/make_pictures.py` | Draws the pictures of the README and the guide, invisibly and with made-up songs |
 | `proofs/` | Tests, and the small read-only scripts behind the numbers in the research |
@@ -139,6 +140,7 @@ None of them needs the running game, and nothing can be heard. They need numpy a
 |---|---|---|---|
 | `patch_test.py` | The patch file with made-up games, the way into Faceoff on Windows and Linux with a made-up Faceoff, the switch and the start button. With clang also: `game_code.json` is `music.c`, compiled. The song list that comes slowly, a damaged settings file, a second window | 39 | `--game GAME_FOLDER` for one more check |
 | `song_list_test.py` | The song list from the game's folder, the first start, missing programs, start without a console | 22 | `--game GAME_FOLDER` |
+| `folder_test.py` | What the window says about a wrong, packed, incomplete or closed game folder, with made-up folders. Also runs under Wine | 30 | |
 | `handover_test.py` | Menu songs that overlap, the way into a match, whistles, volume | 10 | |
 | `overlap_test.py` | Stoppage, penalty and hype songs over each other | 8 | |
 | `highlights_test.py` | TV highlights, the beginning of a match until the puck is dropped, own horn over it, a match that was left | 33 | a computer that is not busy |
@@ -158,7 +160,7 @@ None of them needs the running game, and nothing can be heard. They need numpy a
 
 - **P** = `music_swap_tests`, a program from the older addition to Faceoff: `--program`. **It is not public**, so the last three tests cannot be run with this repository alone.
 - **B** = blocks of single songs from your own game: `--menu`, `--goal`, `--stop`, `--intro`, `--horn`. Keep them private. `proofs/extract_blocks.py` makes them, but it needs readers for the game's files that are not in this repository.
-- All but `patch_test.py` and `seam_test.py` want `--songs songs.json` (for `song_list_test.py` it is a list to compare with, and not needed). `patch_test.py` and the last three also want `--work EMPTY_FOLDER`. Each file explains its options at the top.
+- All but `patch_test.py`, `folder_test.py` and `seam_test.py` want `--songs songs.json` (for `song_list_test.py` it is a list to compare with, and not needed). `patch_test.py` and the last three also want `--work EMPTY_FOLDER`. Each file explains its options at the top.
 - `standin.py`, `stand_in_player.py` and `private_sound.sh` are helpers of the tests.
 - Recordings take several hundred MB for each round. Point `--work` and `TMPDIR` at a drive with room.
 - `window_test.py --picture-only` draws the window with the real song list. For pictures that are to be published use `docs/images/make_pictures.py`.
