@@ -1,5 +1,18 @@
 # Music Manager for NHL 27
 
+> [!IMPORTANT]
+> **The Music Manager is now part of [NHL 27 Manager](https://github.com/mayorgergich/nhl27-franchise-manager), and this separate app has reached its end.**
+> 0.3.9 is its last version. New features and fixes only go into NHL 27 Manager.
+>
+> **To change over:**
+> 1. Close the Music Manager.
+> 2. [Download NHL 27 Manager](https://github.com/mayorgergich/nhl27-franchise-manager/releases/latest) and open its **Music** mode. It copies your settings.
+> 3. Start the game there. Use only one of the two apps at a time.
+>
+> New there: your own music in online play (with Faceoff 0.73 or later), goal songs for special goals, your own fades, and updates with one click.
+>
+> This page and its downloads stay online. Questions and problems: please go to the [issues of NHL 27 Manager](https://github.com/mayorgergich/nhl27-franchise-manager/issues).
+
 Choose what plays in NHL 27 on PC: your own music in the menus and at every whistle, your own goal horn, silence, or the game's own songs.
 
 It works with [Faceoff](https://github.com/MatusRiedl/nhl27-pc-faceoff), the program that runs the PS5 version of NHL 27 on a PC. You use the normal Faceoff, nothing in it has to be replaced.
@@ -7,9 +20,7 @@ The game still decides when music starts and stops. The Music Manager only chang
 
 ![The window: one line for each moment in the game](docs/images/window.png)
 
-**New here?** The [quick start](https://github.com/mayorgergich/nhl27-franchise-manager/blob/main/docs/QUICK-START.md) shows the first steps, also together with the NHL 27 Manager.
-
-**Version 0.3.9 is a test version.**
+The rest of this page is about version 0.3.9, the last one.
 
 | | Linux | Windows |
 |---|---|---|
@@ -40,10 +51,10 @@ If a program is missing, the window names it.
 
 Get it from the [releases page](https://github.com/mayorgergich/nhl27-music-manager/releases). You do not need Python.
 
-**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.3.6-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
+**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.3.9-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
 The program is not signed, so Windows may ask before it starts: **More info**, then **Run anyway**.
 
-**Linux (64-bit):** download `NHL27-Music-Manager-0.3.6-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
+**Linux (64-bit):** download `NHL27-Music-Manager-0.3.9-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
 
 You can also [start it from the source](docs/DEVELOPING.md#starting-it).
 
@@ -63,7 +74,7 @@ You can also [start it from the source](docs/DEVELOPING.md#starting-it).
 
 Next time you only need steps 3 and 4. Changes are saved by themselves, and they also count in a game that is running.
 
-**Playing online (Windows)?** Turn **Own music** off before you start the game. Faceoff takes only one patch file for each start, so own music and its online play do not work together.
+**Playing online (Windows)?** Turn **Own music** off before you start the game. Faceoff takes only one patch file for each start, so own music and its online play do not work together here. In [NHL 27 Manager](https://github.com/mayorgergich/nhl27-franchise-manager) they do, with Faceoff 0.73 or later.
 
 ## What you can choose
 
@@ -99,7 +110,7 @@ The [guide](docs/GUIDE.md) explains every line and button, and has a few recipes
 | "Faceoff not found" | The Faceoff folder was moved. Click on the start button and choose it again |
 | "Faceoff has no build yet" | Open Faceoff once by itself and let it download its emulator |
 | "Faceoff loads another patch file" | You have another `--game-patch` in Faceoff's settings. Only one can be used at a time |
-| "This version of NHL 27 is not supported yet" | Turn **Own music** off, then the game starts with its own music. Look for a newer Music Manager |
+| "This version of NHL 27 is not supported yet" | Turn **Own music** off, then the game starts with its own music. Look for a newer [NHL 27 Manager](https://github.com/mayorgergich/nhl27-franchise-manager) |
 | "FFmpeg is missing" | Click the button beside it. As soon as FFmpeg is there, the line goes away by itself. Windows, if the button does not help: put `ffmpeg.exe` next to `NHL 27 Music Manager.exe` |
 | Another program is missing | Install it and open the Music Manager again |
 | "Waiting for the game", but the game runs | Close the game. Check that **Own music** has its tick, and start the game as in step 4, with the Music Manager open |
@@ -116,19 +127,17 @@ Wrong music, or none? See [the guide](docs/GUIDE.md#if-the-music-is-not-right).
 - It **records nothing**. It goes online only when you click **Check for updates** (then it asks GitHub for the newest version, and sends nothing about you) or **Install FFmpeg** (then winget downloads FFmpeg). The sound of your player is passed on and not kept.
 - It **breaks no copy protection**. It takes the sound that your player sends to the speakers. If you use a streaming service, its terms still apply to you.
 
-**Updating:** click **Check for updates** at the bottom left. If there is a newer version, **Get** opens its download page. Close the old one and open the new one; your settings stay.
+**Updating:** there will be no newer version. Change over to [NHL 27 Manager](https://github.com/mayorgergich/nhl27-franchise-manager); it copies your settings.
 
 **Removing it:** close the window and delete what you downloaded. The settings are in `%APPDATA%\nhl27-music-manager` on Windows and in `~/.config/nhl27-music-manager` on Linux.
 On Windows you can also delete `nhl27-music.json` in the Faceoff folder. If the Music Manager was not closed normally, open and close it once before you delete it, so that Faceoff's settings are as before.
 
 ## Tell us how it went
 
-Open an [issue](https://github.com/mayorgergich/nhl27-music-manager/issues), also when everything worked. Helpful are:
+Please open an [issue at NHL 27 Manager](https://github.com/mayorgergich/nhl27-franchise-manager/issues). Helpful are:
 
 - your system, the version of Faceoff, and the music player
 - what you had chosen on the line, what you heard, and what the window said (a picture is fine)
-
-On Windows, music from a player is the part we know least about. [This list](docs/WINDOWS-PLAYER.md#what-to-try-on-a-real-windows-pc) says what to try.
 
 Please do not send `songs.json` or `nhl27-music.json`. They are made from your copy of the game and contain the names of your folders.
 
