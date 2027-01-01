@@ -111,7 +111,7 @@ def _load(path, _size, _time):
 
 
 def _find(path):
-    """(index, size, first piece, index file) of a file that is only in the paks, or None."""
+    """(index, size, first piece) of a file that is in the paks, or None."""
     path = os.path.abspath(path)
     folder, name = os.path.split(path)
     while name:
@@ -126,8 +126,16 @@ def _find(path):
             continue
         found = _load(index, st.st_size, st.st_mtime_ns)
         at = found.files.get(_key(name))
-        return at and (found, *at, index)
+        return at and (found, *at)
     return None
+
+
+def can_unpack():
+    """Python before 3.14 needs the package zstandard."""
+    try:
+        return bool(_unzstd())
+    except ImportError:
+        return False
 
 
 def is_packed(folder):
@@ -151,16 +159,4 @@ def open_file(path):
         at = _find(path)
         if at is None:
             raise
-        return _File(*at[:3])
-
-
-def stamp(path):
-    """(size, time of the last change). A packed file has the time of the list."""
-    try:
-        st = os.stat(path)
-        return st.st_size, st.st_mtime_ns
-    except FileNotFoundError:
-        at = _find(path)
-        if at is None:
-            raise
-        return at[1], os.stat(at[3]).st_mtime_ns
+        return _File(*at)

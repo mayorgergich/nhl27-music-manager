@@ -10,6 +10,7 @@ FACEOFF = "This is the folder of Faceoff. Choose the folder of the game."
 PACKAGE = "There is only a package (.pkg) here, which cannot be read. Choose the folder of an unpacked game."
 ARCHIVE = "The game is still in an archive. Unpack it, then choose its folder."
 CLOSED = "This folder cannot be opened. Check the drive and your permissions for it."
+DAMAGE = ("This is not the folder of the game.", "A part of the game could not be read.", "A part of the game is missing.")       # what game_archive and game_songs say then
 
 PAK = re.compile(r"ampr_zstd(\.index|-\d+\.pak)", re.I)
 ZIP = re.compile(r".+\.(zip|rar|7z|r\d\d|(zip|7z)\.\d{3})", re.I)
@@ -47,7 +48,16 @@ def like_game(folder, there):
 
 
 def closed(game):
-    """Data or Patch is there and may not be read."""
+    """A part of the game is there and may not be read."""
+    for n in names(game):
+        if PAK.fullmatch(n):
+            try:
+                with open(os.path.join(game, n), "rb"):
+                    pass
+            except PermissionError:
+                return True
+            except OSError:
+                pass
     for d in ("Data", "Patch"):
         try:
             os.listdir(os.path.join(game, d))
@@ -69,7 +79,7 @@ def why(path):
     for game in around(path):
         there = names(game)
         if like_game(game, there):
-            return PACKED if any(PAK.fullmatch(n) for n in there) else CLOSED if closed(game) else NO_TABLE
+            return CLOSED if closed(game) else PACKED if any(PAK.fullmatch(n) for n in there) else NO_TABLE
     if any(good(p) for p in (path, os.path.dirname(os.path.abspath(path))) for good in (faceoff.is_windows, faceoff.is_linux)):
         return FACEOFF
     files = [n for n, is_file in here.items() if is_file]
@@ -82,4 +92,6 @@ def why(path):
 
 def why_not_read(game, error):
     """The line for a game that was found and could not be read."""
-    return PACKED if any(PAK.fullmatch(n) for n in names(game)) else CLOSED if closed(game) else INCOMPLETE if error == "This is not the folder of the game." else error
+    if error not in DAMAGE:                                     # for example a version of the game that is not known yet
+        return error
+    return CLOSED if closed(game) else PACKED if any(PAK.fullmatch(n) for n in names(game)) else INCOMPLETE if error == DAMAGE[0] else error

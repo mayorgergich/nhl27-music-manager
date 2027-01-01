@@ -9,7 +9,7 @@ The game still decides when music starts and stops. The Music Manager only chang
 
 **New here?** The [quick start](https://github.com/mayorgergich/nhl27-franchise-manager/blob/main/docs/QUICK-START.md) shows the first steps, also together with the NHL 27 Manager.
 
-**Version 0.3.3 is a test version.**
+**Version 0.3.4 is a test version.**
 
 | | Linux | Windows |
 |---|---|---|
@@ -27,7 +27,7 @@ If you try something that is not confirmed here, please [tell us how it went](#t
 
 ## What you need
 
-- **NHL 27, version 01.003.001.** Other versions have not been tried.
+- **NHL 27, version 01.003.001.** Other versions have not been tried. A packed copy (with `ampr_zstd` files) works too, you do not have to unpack it. That was tried on Linux with one packed copy, not yet on a real Windows PC.
 - **Faceoff**, set up so that NHL 27 already runs with it. Tried with version 0.72.1.
 - **FFmpeg**, for your own files and horns, for listening in the window, and for switching single songs off:
   - Windows: open PowerShell, type `winget install Gyan.FFmpeg` and press Enter. Then open the Music Manager again.
@@ -40,10 +40,10 @@ If a program is missing, the window names it.
 
 Get it from the [releases page](https://github.com/mayorgergich/nhl27-music-manager/releases). You do not need Python.
 
-**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.3.3-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
+**Windows 10 or 11 (64-bit):** download `NHL27-Music-Manager-0.3.4-windows.zip`, unpack it (right-click, **Extract All**) and open `NHL 27 Music Manager.exe`.
 The program is not signed, so Windows may ask before it starts: **More info**, then **Run anyway**.
 
-**Linux (64-bit):** download `NHL27-Music-Manager-0.3.3-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
+**Linux (64-bit):** download `NHL27-Music-Manager-0.3.4-linux-x86_64.AppImage`. Right-click it, **Properties**, allow it to run as a program, then double-click it.
 
 You can also [start it from the source](docs/DEVELOPING.md#starting-it).
 
@@ -89,7 +89,7 @@ The [guide](docs/GUIDE.md) explains every line and button, and has a few recipes
 |---|---|
 | "Song list missing", and every line says "0 songs" | Click on "Choose the game folder" |
 | "No NHL 27 in this folder" | Choose the folder with the folders `Data` and `Patch` in it. The one just above it works too |
-| "This game is packed" | Your copy has `ampr_zstd` files. Faceoff can play it, but the Music Manager cannot read it yet. It needs an unpacked copy |
+| "This packed game is incomplete" | Some of the `ampr_zstd` files are missing or damaged. Copy the game again |
 | "This copy of the game is incomplete" | Files are missing, for example `layout.toc` in `Data` and `Patch`. Copy or unpack the game again |
 | "There is only a package (.pkg) here", or "The game is still in an archive" | Choose the folder of the unpacked game |
 | "This folder cannot be opened" | Check that the drive is connected and that you may open the folder |

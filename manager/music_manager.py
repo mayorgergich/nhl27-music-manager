@@ -20,7 +20,7 @@ import argparse, array, json, math, operator, os, re, shlex, socket, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import faceoff, game_folder, game_songs, player
 
-VERSION = "0.3.3"
+VERSION = "0.3.4"
 from events import ALONE, ARENA, GO_ON, LABELS, MENUS, NAMES, TRIGGERS, keys_of, label, team_name
 from sources import GameDeck, Deck, FRAME, Library, RATE, find_tracks, has_ffmpeg
 

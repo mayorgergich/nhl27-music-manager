@@ -4,6 +4,7 @@ It is made on the player's computer from their own copy of the game, which is on
 game imports and looks up where they are, so it can fit other versions of the game too. The code that goes into the game is ours: hook/music.c.
 usage: python3 game_patch.py GAME_FOLDER OUT.json [--port 27127]"""
 import argparse, hashlib, json, mmap, os, re, struct, sys
+import packed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMPORTS = [                     # the order is that of the calls in hook/music.c
@@ -178,8 +179,8 @@ def look(path):
 def about(root):
     """(title, version) of a game folder, as Faceoff compares them."""
     try:
-        with open(os.path.join(root, "sce_sys", "param.json"), encoding="utf-8-sig") as f:
-            d = json.load(f)
+        with packed.open_file(os.path.join(root, "sce_sys", "param.json")) as f:
+            d = json.loads(f.read())
         return str(d["titleId"]), str(d.get("contentVersion") or d["appVersion"])
     except (OSError, ValueError, KeyError, TypeError):
         raise PatchError("The version of the game cannot be read") from None

@@ -10,6 +10,9 @@ LAYERS = ("Data", "Patch")
 FILE_LIST = "globals/chunkfilecollector"
 
 
+NO_ZSTD = "Python 3.14 or the package zstandard is needed."
+
+
 class GameError(Exception):
     """This folder or this version of the game cannot be read. The text is for the player."""
 
@@ -22,7 +25,7 @@ def unzstd(data):
         try:
             import zstandard                    # before that: a package
         except ImportError:
-            raise GameError("Python 3.14 or the package zstandard is needed.") from None
+            raise GameError(NO_ZSTD) from None
         return zstandard.ZstdDecompressor().decompressobj().decompress(data)
 
 
@@ -161,6 +164,8 @@ class BundleNames:
 class Game:
     def __init__(self, root):
         self.root, self.folders, self.tables, self.open, self.last = root, {}, [], {}, (None, b"")
+        if packed.is_packed(root) and not packed.can_unpack():
+            raise GameError(NO_ZSTD)
         for layer, name in enumerate(LAYERS):
             path = os.path.join(root, name, "layout.toc")
             if packed.is_file(path):
