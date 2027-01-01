@@ -20,7 +20,7 @@ import argparse, array, json, math, operator, os, re, shlex, socket, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import faceoff, game_songs, player
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 from events import ALONE, ARENA, GO_ON, LABELS, MENUS, NAMES, TRIGGERS, keys_of, label, team_name
 from sources import GameDeck, Deck, FRAME, Library, RATE, find_tracks, has_ffmpeg
 
@@ -472,6 +472,10 @@ class Manager:
         key = "goal-home" if key == "my-goal" or key.startswith("player-goal") else key
         songs = [s for s in self.songs if key in self.keys[s["id"]]]
         return songs or (self.in_game(key.split(":")[0]) if ":" in key else [])
+
+    def shared(self, key):
+        """A line of a team where the game has no songs that belong to this team alone."""
+        return ":" in key and not key.startswith("player-goal") and not any(key in self.keys[s["id"]] for s in self.songs)
 
     def title(self, song):
         """Title of a game song. Without one: its team, or the line it belongs to and a number."""

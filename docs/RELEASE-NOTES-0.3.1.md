@@ -1,0 +1,42 @@
+# Music Manager for NHL 27, version 0.3.1 (test version)
+
+**Fixed in 0.3.1: clearer team pages**
+
+- The page of a team showed "524 game horns", as if one team used them all. That is the number in the whole game. It now says "The arena's own horn".
+- Songs that the game plays in every arena are marked "Shared by all teams".
+- "As all teams" is now called "Default": the line plays what is set under All teams.
+
+Nothing changed in how the music plays, and your settings stay. Thanks for the report!
+
+**New in 0.3.0: goal songs for single players**
+
+- Click on **Players** on the left, type a name and choose a file. The song plays when this player scores, in every arena, if the game plays a goal song at that moment.
+- 8,348 players to choose from, read from your own copy of the game. Somebody who is not in the list can be typed in.
+- It goes by first and last name, so the song stays after a trade. Two players with the same full name share it.
+- My pro's goal comes first, then the player's song, then the one of the team.
+
+**What has been tried**
+
+- **Not tried in the game yet:** goal songs for single players, My pro's goal, and music for teams outside the NHL. They pass their tests without the game. In real matches the game named the scorers in time and their last names were recognised, but **nobody has heard such a song yet**. First names, and players that were made up in the game, have not been seen in a real match.
+- **Please tell us how it went**, also when it worked: who scored, what you had set, and what you heard. [Open an issue](https://github.com/mayorgergich/nhl27-music-manager/issues).
+- **Windows:** still only tested under Wine. **Music from a player is experimental, not yet tried on a real Windows PC.** [What to try](https://github.com/mayorgergich/nhl27-music-manager/blob/main/docs/WINDOWS-PLAYER.md#what-to-try-on-a-real-windows-pc)
+
+The teams of all leagues and the new window came with [0.2.0](https://github.com/mayorgergich/nhl27-music-manager/releases/tag/v0.2.0).
+
+It works with the normal [Faceoff](https://github.com/MatusRiedl/nhl27-pc-faceoff) and NHL 27 version 01.003.001. No file of the game is changed, and there is no music in the download.
+
+## Download
+
+- **Windows 10 or 11:** `NHL27-Music-Manager-0.3.1-windows.zip`. Unpack it and open `NHL 27 Music Manager.exe`. It is not signed, so Windows may ask first: **More info**, then **Run anyway**.
+- **Linux:** `NHL27-Music-Manager-0.3.1-linux-x86_64.AppImage`. Allow it to run as a program, then double-click it.
+
+For your own files you also need FFmpeg. Windows: `winget install Gyan.FFmpeg`. Linux: the package `ffmpeg`.
+
+**Coming from an older version?** Close the old one and open the new one. Your settings stay. It reads the game's folder once more for the players, which takes a few seconds.
+
+## Good to know
+
+- Leave the window open while you play. If you close it, the game's own music comes back.
+- Turn "Own music" off before you play online with Faceoff.
+- Not in the list: teams you made yourself, and the teams of HUT, World of CHEL, 3 on 3 and Pro-Am.
+- After an update of the game it may say "This version of NHL 27 is not supported yet". Then turn "Own music" off to play, and look for a newer version.

@@ -64,7 +64,7 @@ class Songs(QDialog):
         """path: the folder or list of files that plays there; its tracks come first"""
         super().__init__(win)
         self.win, self.key, self.path, self.playing, self.filling = win, key, path, None, False
-        self.setWindowTitle(label(key)); self.resize(720, 680)
+        self.setWindowTitle(label(key.split(":")[0]) + ": all teams" if not path and win.manager.shared(key) else label(key)); self.resize(720, 680)
         self.search = QLineEdit(); self.search.setPlaceholderText("Search"); self.search.setClearButtonEnabled(True); self.search.textChanged.connect(self.filter)
         self.mine, self.game = QToolButton(), QToolButton()
         for b, text, on in ((self.mine, "My files", bool(path)), (self.game, "Game", not path)):

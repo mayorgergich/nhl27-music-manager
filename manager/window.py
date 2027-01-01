@@ -131,8 +131,8 @@ class Row(QFrame):
         self.setObjectName("row"); self.win, self.key, conf = win, key, win.events.get(key, {})
         self.moment, _, self.team = key.partition(":")
         self.man = self.moment == "player-goal"; self.name = Short(mode=Qt.ElideRight); self.name.setText(self.team if self.man else LABELS[self.moment]); self.name.setObjectName("name"); self.name.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred); self.name.setFixedWidth(190 if self.man else 150); self.name.setToolTip(" · ".join(x for x in (self.team, win.men.get(self.team)) if x) if self.man else HINTS.get(self.moment, ""))
-        self.source = Box(); self.source.setFixedWidth(170); self.source.setToolTip("Files and folders can also be dropped here")
-        for value, text in ([("same", "As all teams")] if self.team and not self.man else []) + (FILES if self.moment in TRIGGERS else SOURCES):
+        self.source = Box(); self.source.setFixedWidth(170); self.source.setToolTip(("Default: as set under All teams\n" if self.team and not self.man else "") + "Files and folders can also be dropped here")
+        for value, text in ([("same", "Default")] if self.team and not self.man else []) + (FILES if self.moment in TRIGGERS else SOURCES):
             self.source.addItem(text, value)
             if value == "player":
                 self.source.setItemData(self.source.count() - 1, "Not yet tried on a real Windows PC" if faceoff.WINDOWS else "What your music player or browser plays", Qt.ToolTipRole)
@@ -201,11 +201,14 @@ class Row(QFrame):
                 songs = find_tracks(m.at(self.path)) if self.path else []
         what = self.count(songs, "song" if kind == "list" else "game horn" if self.moment == "goal-horn" else "game sound" if self.moment in ("organ", "x-factor", "hut") else "game song") if m.songs or kind == "list" else "–"
         self.songs.setText(what)
+        plain_game, note = what, ["Shared by all teams"] if m.songs and m.shared(self.key) else []
+        if self.moment == "goal-horn" and m.songs:      # every arena has one horn; which of them it is, the files do not say
+            plain_game, note = ("The arena's own horn", []) if self.team else ("Each arena's own horn", [f"{what} in all"])
         file, often = os.path.basename(self.path.rstrip("/\\")), self.share.currentText().lower() + " time" if self.share.currentData() != 1.0 else ""
         at = seconds(self.start.text())
         if kind == "same":
             c = self.win.events.get(self.moment, {}); k = c.get("source", "game")
-            text, info = os.path.basename(c.get("path", "").rstrip("/\\")) if k in ("song", "list") else what if k == "game" else dict(SOURCES)[k], []
+            text, info = os.path.basename(c.get("path", "").rstrip("/\\")) if k in ("song", "list") else plain_game if k == "game" else dict(SOURCES)[k], note if k == "game" else ["Set under All teams"]
         elif kind == "song":
             text, info = file, [f"From {clock(at)}" if at else "From the beginning"]
         elif kind == "list":
@@ -213,7 +216,7 @@ class Row(QFrame):
         elif kind == "player":
             text, info = "Your player", ["New song each time" if self.fresh.isChecked() else "Goes on where it was"]
         else:
-            text, info = (what, []) if kind == "game" else ("Nothing is heard", [])
+            text, info = (plain_game, note) if kind == "game" else ("Nothing is heard", [])
         self.what.setText(text); self.info.setText(", ".join(x for x in info + [often if kind in OWN else ""] if x)); self.info.setVisible(bool(self.info.text()))
         self.open.setToolTip(self.path if kind in ("song", "list") else "Songs" if kind not in OWN else "More settings"); self.open.setAccessibleName(f"{LABELS[self.moment]}: {text}")
         self.volume.setVisible(kind in OWN); self.hear.setVisible(kind in ("song", "list"))
@@ -464,7 +467,7 @@ class Window(QWidget):
         men = self.team == PLAYERS
         self.head.setText("Players" if men else team_name(self.team) if self.team else "All teams"); self.place.setVisible(bool(self.team)); self.place.setText("Goal songs, in every arena" if men else f"{self.league.get(self.team)} · In the home arena")
         self.everywhere.setHidden(men); self.back.setHidden(men)
-        self.back.setText("As all teams" if self.team else "Game music"); self.back.setToolTip("All lines of this team" if self.team else "All lines, also goals and other sounds. Teams keep their own")
+        self.back.setText("Default" if self.team else "Game music"); self.back.setToolTip("All lines of this team as set under All teams" if self.team else "All lines, also goals and other sounds. Teams keep their own")
 
     def add_man(self, name):
         """A song for the goals of one player: asks for the file, and without one nothing is added."""

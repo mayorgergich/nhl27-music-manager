@@ -76,7 +76,7 @@ If you use a streaming service, check its terms: they still apply to you.
 
 ![The lines of one team](images/team.png)
 
-Pick a team on the left to give it its own goal song, horn, whistles and more. Each line there begins with "As all teams".
+Pick a team on the left to give it its own goal song, horn, whistles and more. Each line there begins with "Default": it plays what is set under All teams. "Shared by all teams" means that the game picks from the same songs in every arena. Each arena has one goal horn of its own.
 
 - **A team's settings count in its home arena.** If your team plays away, the settings of the home team count.
 - The game tells which arena it is when the match loads. The button "Arena: ..." shows which one it is.
